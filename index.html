@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    window.addEventListener('unhandledrejection', function(e) {
+      if (e.reason && (
+        (e.reason.message && (e.reason.message.includes('WebSocket') || e.reason.message.includes('closed without opened'))) ||
+        (typeof e.reason.stack === 'string' && e.reason.stack.includes('@vite/client'))
+      )) {
+        e.preventDefault();
+      }
+    });
+  </script>
+  <title>Sistem Absensi Wajah SMAN 9 JENEPONTO - Smart Face Attendance</title>
+  <meta name="description" content="Aplikasi Web Presensi Kelas Siswa SMAN 9 JENEPONTO Berbasis Pengenalan Wajah Real-Time dengan face-api.js, Database Terpusat, dan Export Excel." />
+  <meta property="og:title" content="Sistem Absensi Wajah SMAN 9 JENEPONTO" />
+  <meta property="og:description" content="Aplikasi Web Presensi Kelas Siswa SMAN 9 JENEPONTO Berbasis Pengenalan Wajah Real-Time." />
+  <meta property="og:type" content="website" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>body{font-family:Inter,sans-serif}.hero-glow{background:radial-gradient(circle at 50% -10%, rgba(245, 158, 11, 0.14) 0%, rgba(30, 58, 138, 0.06) 45%, #0000 75%)}</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-amber-400 selection:text-slate-950">
+
+  <!-- SMAN 9 Jeneponto Accent Strip -->
+  <div class="h-1.5 w-full bg-gradient-to-r from-red-600 via-sky-500 to-red-600 shadow-xs"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-11 h-11 rounded-2xl bg-white border border-slate-200 flex items-center justify-center p-0.5 shadow-sm overflow-hidden">
+          <img src="images/logo-sman9-jeneponto.jpg" alt="Logo SMAN 9 JENEPONTO" class="w-full h-full object-contain" />
+        </div>
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-red-700 block leading-tight">SMAN 9 JENEPONTO</span>
+          <h1 class="font-extrabold text-slate-900 text-lg leading-tight">Smart Face Attendance</h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
+          <span id="header-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="header-status-label">Server Presensi SMA Aktif</span>
+        </div>
+
+        <a href="sso.html" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-500 active:bg-amber-600 text-slate-950 shadow-sm shadow-amber-400/20 transition">
+          <span>Login</span>
+          <span>→</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero-glow pt-10 pb-12 sm:pt-14 sm:pb-16 border-b border-slate-200 bg-white">
+    <div class="max-w-4xl mx-auto px-4 text-center">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-50 border border-red-200 text-red-900 text-xs font-bold mb-5 shadow-2xs">
+        <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
+        Sistem Presensi Resmi Sekolah • SMAN 9 JENEPONTO
+      </div>
+
+      <h2 class="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-tight sm:leading-none mb-4">
+        Presensi Kelas Real-Time Berbasis Pengenalan Wajah
+      </h2>
+
+      <p class="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto mb-8 leading-relaxed">
+        Sistem presensi digital untuk Guru Pengampu / Wali Kelas dan Siswa SMA dengan pemindaian biometrik wajah berkecepatan tinggi serta login aman menggunakan <strong>NIS / Nama Siswa &amp; NISN</strong>.
+      </p>
+    </div>
+  </section>
+
+  <!-- Primary Access Section: Unified SSO Portal for Guru & Siswa -->
+  <section class="max-w-3xl mx-auto px-4 sm:px-6 -mt-8 mb-10">
+    <div class="bg-white rounded-3xl p-6 sm:p-9 border-2 border-blue-200/90 shadow-xl shadow-blue-900/10 hover:shadow-2xl hover:border-amber-400 transition-all group relative overflow-hidden">
+      <div class="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-amber-400/15 via-blue-200/10 to-transparent rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
+      <div class="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-blue-300/10 to-transparent rounded-full blur-2xl -ml-12 -mb-12 pointer-events-none"></div>
+
+      <div class="relative z-10">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div class="flex items-center gap-3">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-100 to-amber-100 text-blue-900 flex items-center justify-center text-3xl border border-blue-200 shadow-sm group-hover:scale-105 transition-transform">
+              🏫
+            </div>
+            <div>
+              <span class="text-xs font-black uppercase tracking-wider text-blue-800 block">
+                Portal Sekolah Terpadu (SSO SMA)
+              </span>
+              <h3 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                Guru &amp; Siswa SMA
+              </h3>
+            </div>
+          </div>
+
+          <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Login NIS &amp; NISN
+          </span>
+        </div>
+
+        <p class="text-sm sm:text-base text-slate-700 leading-relaxed font-medium mb-6">
+          Sistem presensi terpadu berbasis kamera AI untuk <strong>seluruh mata pelajaran &amp; kelas SMA</strong> (mendukung tatap muka di kelas maupun kelas PJJ / daring). Pilih portal sesuai peran Anda:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3">
+          <a href="sso.html?role=guru" class="py-4 px-5 rounded-2xl bg-amber-400 hover:bg-amber-500 active:bg-amber-600 text-slate-950 font-black text-sm text-center shadow-lg shadow-amber-400/25 transition flex items-center justify-center gap-2.5">
+            <span>👨‍🏫</span>
+            <span>Masuk Portal Guru (Dasbor)</span>
+            <span class="text-lg">→</span>
+          </a>
+
+          <a href="sso.html?role=siswa" class="py-4 px-5 rounded-2xl bg-blue-900 hover:bg-blue-800 active:bg-slate-950 text-white font-bold text-sm text-center shadow-md transition flex items-center justify-center gap-2.5">
+            <span>🎒</span>
+            <span>Masuk Portal Siswa</span>
+            <span class="text-lg">→</span>
+          </a>
+        </div>
+
+        <div class="text-center">
+          <a href="sso.html" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-800 transition">
+            <span>🔐</span> Atau buka Halaman Login SSO Umum
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Alur & Cara Pemakaian Sistem -->
+  <section id="panduan-penggunaan" class="max-w-5xl mx-auto px-4 sm:px-6 mb-14 w-full">
+    <div class="text-center mb-7">
+      <span class="inline-block text-[11px] font-black uppercase tracking-widest text-blue-800 mb-1.5">
+        Panduan Singkat Penggunaan
+      </span>
+      <h3 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+        Alur &amp; Cara Pakai Sistem Presensi SMA
+      </h3>
+      <p class="text-xs sm:text-sm text-slate-500 max-w-2xl mx-auto mt-1.5">
+        Ikuti langkah berikut agar pendaftaran wajah siswa, absen tatap muka di kelas, presensi PJJ/daring, hingga pengajuan surat izin berjalan lancar.
+      </p>
+    </div>
+
+    <div class="flex justify-center mb-6">
+      <div class="inline-grid grid-cols-2 gap-1.5 p-1.5 bg-slate-200/80 rounded-2xl border border-slate-200">
+        <button
+          type="button"
+          id="guide-tab-mhs"
+          onclick="switchGuideTab('mhs')"
+          class="px-5 py-2.5 rounded-xl text-xs font-black transition bg-white text-slate-950 shadow-sm cursor-pointer flex items-center justify-center gap-2"
+        >
+          <span>🎒</span> Alur Siswa SMA
+        </button>
+        <button
+          type="button"
+          id="guide-tab-dosen"
+          onclick="switchGuideTab('dosen')"
+          class="px-5 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 cursor-pointer flex items-center justify-center gap-2"
+        >
+          <span>👨‍🏫</span> Alur Guru / Wali Kelas
+        </button>
+      </div>
+    </div>
+
+    <!-- Panduan Siswa -->
+    <div id="guide-panel-mhs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-blue-900 text-white font-black text-sm flex items-center justify-center shadow-xs">1</span>
+          <span class="text-xl">🔐</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Login NIS / Nama &amp; NISN</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Klik <strong>Masuk Portal Siswa</strong>, lalu masukkan <strong>NIS</strong> (misal <code class="px-1 bg-slate-100 rounded font-mono">2026002</code>) atau <strong>Nama Siswa</strong> (<em>Nayaka</em>) dengan kata sandi <strong>NISN</strong> (<code class="px-1 bg-slate-100 rounded font-mono">0081234502</code>).
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-blue-900 text-white font-black text-sm flex items-center justify-center shadow-xs">2</span>
+          <span class="text-xl">👤</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Daftarkan Wajah (Sekali)</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Di portal siswa, klik <strong>Update Wajah</strong> untuk merekam biometrik wajah 128-d lewat kamera sekolah atau HP. Foto profil juga bisa langsung diunggah.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-blue-900 text-white font-black text-sm flex items-center justify-center shadow-xs">3</span>
+          <span class="text-xl">📸</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Absen Tatap Muka / PJJ</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          <strong>Di Kelas:</strong> Hadapkan wajah ke kamera kelas guru.<br>
+          <strong>PJJ/Daring:</strong> Jika guru mengaktifkan <em>Mode Daring</em>, klik <strong>Presensi Mandiri</strong> untuk verifikasi instan dengan foto bukti.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-blue-900 text-white font-black text-sm flex items-center justify-center shadow-xs">4</span>
+          <span class="text-xl">📄</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Surat Izin &amp; Syarat Ujian</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Jika sakit/izin, klik <strong>Upload Surat Izin</strong> dari orang tua atau dokter untuk disetujui guru. Target kehadiran minimal <strong>80%</strong> untuk ikut PAS/PAT.
+        </p>
+      </div>
+    </div>
+
+    <!-- Panduan Guru -->
+    <div id="guide-panel-dosen" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center shadow-xs">1</span>
+          <span class="text-xl">👨‍🏫</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Masuk Dasbor Guru</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Klik <strong>Masuk Portal Guru</strong>, tekan <strong>1-Klik Masuk</strong> atau gunakan <code class="px-1.5 py-0.5 bg-slate-100 rounded font-mono text-slate-800">guru@sman.sch.id</code> (sandi: <code class="px-1.5 py-0.5 bg-slate-100 rounded font-mono text-slate-800">12345678</code>).
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center shadow-xs">2</span>
+          <span class="text-xl">🎥</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Pilih Mapel &amp; Mode Sesi</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Pilih mata pelajaran (Fisika, Matematika, Informatika) atau tambah jadwal baru, lalu buka <strong>Kamera Kelas</strong> atau aktifkan <strong>Mode Daring / PJJ</strong>.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center shadow-xs">3</span>
+          <span class="text-xl">✅</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Cek Foto Audit &amp; Izin</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Pantau siswa hadir secara real-time beserta <strong>Foto Bukti Pemindai</strong>, tandai izin/sakit di tab <em>Belum Hadir</em>, atau setujui surat izin siswa.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center shadow-xs">4</span>
+          <span class="text-xl">📊</span>
+        </div>
+        <h4 class="font-extrabold text-slate-900 text-sm mb-1.5">Tutup Sesi &amp; Export Excel</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Setelah jam pelajaran selesai, klik <strong>Tutup Sesi</strong> dan klik <strong>Export Excel (.xlsx)</strong> untuk mengunduh laporan kehadiran kelas.
+        </p>
+      </div>
+    </div>
+
+    <!-- Quick Reference Box for Testers -->
+    <div class="mt-5 bg-slate-900 text-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border border-slate-800">
+      <div class="text-xs leading-relaxed">
+        <span class="font-black text-amber-400 uppercase tracking-wider text-[11px] block mb-0.5">Info Akun Uji Coba Sekolah</span>
+        <span>
+          <strong>Guru:</strong> <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300 font-mono">guru@sman.sch.id</code> (sandi: <code class="bg-slate-800 px-1.5 py-0.5 rounded text-emerald-300 font-mono">12345678</code>) &nbsp;|&nbsp;
+          <strong>Siswa:</strong> <code class="bg-slate-800 px-1.5 py-0.5 rounded text-sky-300 font-mono">Nayaka Arkana Mahya Wisesa</code> (sandi: <code class="bg-slate-800 px-1.5 py-0.5 rounded text-emerald-300 font-mono">12345678</code>)
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <a href="daftar.html" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition flex items-center gap-1.5">
+          <span>📷</span> Langsung Daftar Wajah Siswa
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Database Schema Modal -->
+  <div id="modal-sql-guide" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold">📜</div>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Skema PostgreSQL &amp; Konfigurasi RLS</h3>
+            <p class="text-xs text-slate-500">Query SQL untuk tabel siswa, kehadiran (Anti-Tipsen), dan RLS Supabase.</p>
+          </div>
+        </div>
+
+        <button type="button" id="btn-close-sql-modal" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex justify-end mb-3">
+        <button type="button" id="btn-copy-all-sql" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5">
+          <span>📋</span> Salin SQL ke Clipboard
+        </button>
+      </div>
+
+      <div class="bg-slate-950 rounded-2xl p-4 sm:p-6 overflow-x-auto text-xs font-mono text-slate-300 border border-slate-800 leading-relaxed">
+        <pre><code id="sql-code-block">-- 1. TABEL DATA SISWA & VEKTOR BIOMETRIK WAJAH
+CREATE TABLE IF NOT EXISTS public.mahasiswa (
+    nim VARCHAR(50) PRIMARY KEY, -- Menyimpan NIS Siswa
+    nama VARCHAR(255) NOT NULL,
+    jurusan VARCHAR(100), -- Menyimpan Kelas / Peminatan (misal XII IPA 1)
+    descriptor JSONB,
+    photo_url TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. TABEL KEHADIRAN PER MATA PELAJARAN
+CREATE TABLE IF NOT EXISTS public.kehadiran (
+    id BIGSERIAL PRIMARY KEY,
+    nim VARCHAR(50) NOT NULL,
+    nama VARCHAR(255) NOT NULL,
+    kode_matkul VARCHAR(50) NOT NULL DEFAULT 'FIS12',
+    nama_matkul VARCHAR(255) NOT NULL DEFAULT 'Fisika (XII IPA 1)',
+    tanggal DATE NOT NULL DEFAULT CURRENT_DATE,
+    waktu TIME NOT NULL DEFAULT CURRENT_TIME,
+    status VARCHAR(50) DEFAULT 'Hadir',
+    metode VARCHAR(100) DEFAULT 'Wajah (face-api.js)',
+    confidence NUMERIC DEFAULT 95,
+    photo_url TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT unique_presensi_per_sesi UNIQUE (nim, kode_matkul, tanggal)
+);
+
+-- 3. TABEL PENGAJUAN IZIN / SAKIT SISWA
+CREATE TABLE IF NOT EXISTS public.pengajuan_izin (
+    id VARCHAR(50) PRIMARY KEY,
+    nim VARCHAR(50) NOT NULL,
+    nama VARCHAR(255) NOT NULL,
+    kode_matkul VARCHAR(50) NOT NULL DEFAULT 'FIS12',
+    nama_matkul VARCHAR(255) NOT NULL DEFAULT 'Fisika',
+    jenis VARCHAR(50) DEFAULT 'Sakit',
+    alasan TEXT,
+    file_url TEXT,
+    status VARCHAR(50) DEFAULT 'pending',
+    tanggal DATE NOT NULL DEFAULT CURRENT_DATE,
+    catatan_dosen TEXT,
+    submitted_at TIMESTAMPTZ DEFAULT NOW(),
+    reviewed_at TIMESTAMPTZ
+);
+
+ALTER TABLE public.mahasiswa ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kehadiran ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pengajuan_izin ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow all mahasiswa" ON public.mahasiswa;
+CREATE POLICY "Allow all mahasiswa" ON public.mahasiswa FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Allow all kehadiran" ON public.kehadiran;
+CREATE POLICY "Allow all kehadiran" ON public.kehadiran FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Allow all pengajuan_izin" ON public.pengajuan_izin;
+CREATE POLICY "Allow all pengajuan_izin" ON public.pengajuan_izin FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase Credentials Config Modal -->
+  <div id="modal-config" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-base font-bold">⚡</div>
+          <h3 class="text-base font-bold text-slate-900">Konfigurasi Supabase</h3>
+        </div>
+        <button type="button" id="btn-close-config" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+        Opsional: masukkan URL Project dan Anon Public Key Supabase sekolah jika ingin menyimpan data ke cloud eksternal.
+      </p>
+
+      <form id="form-config" class="space-y-3.5 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">SUPABASE PROJECT URL</label>
+          <input type="url" id="cfg-url" placeholder="https://xyzcompany.supabase.co"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:ring-2 focus:ring-blue-500 outline-none">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">SUPABASE ANON / PUBLIC KEY</label>
+          <input type="text" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:ring-2 focus:ring-blue-500 outline-none">
+        </div>
+
+        <div id="cfg-feedback" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 hidden"></div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" id="btn-test-connection" class="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition">
+            Tes Koneksi
+          </button>
+          <button type="submit" class="flex-1 py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-xs transition">
+            Simpan &amp; Pakai
+          </button>
+        </div>
+
+        <button type="button" id="btn-reset-demo" class="w-full py-2 text-slate-400 hover:text-rose-600 transition text-[11px] text-center block pt-2 border-t border-slate-100">
+          Reset Data Presensi Hari Ini
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="mt-auto border-t border-slate-200 bg-white py-6">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+      <div>
+        <strong class="text-slate-800">Sistem Presensi Wajah SMAN 9 JENEPONTO</strong>
+      </div>
+      <div class="flex items-center gap-4 flex-wrap">
+        <a href="sso.html?role=guru&redirect=dashboard.html" class="hover:text-amber-600 font-semibold transition">Portal Guru</a>
+        <a href="sso.html?role=siswa&redirect=mahasiswa.html" class="hover:text-blue-600 font-semibold transition">Portal Siswa</a>
+        <span class="text-slate-300">|</span>
+        <button type="button" id="btn-open-sql" class="hover:text-slate-800 transition inline-flex items-center gap-1 cursor-pointer">
+          <span>📜</span> Skema Database
+        </button>
+        <button type="button" id="btn-open-config" class="hover:text-slate-800 transition inline-flex items-center gap-1 cursor-pointer">
+          <span>⚙️</span> Koneksi Cloud
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/supabase-config.js?v=20261202g"></script>
+  <script>
+    const btnOpenConfig = document.getElementById('btn-open-config');
+    const btnCloseConfig = document.getElementById('btn-close-config');
+    const modalConfig = document.getElementById('modal-config');
+    const formConfig = document.getElementById('form-config');
+    const cfgUrl = document.getElementById('cfg-url');
+    const cfgKey = document.getElementById('cfg-key');
+    const cfgFeedback = document.getElementById('cfg-feedback');
+    const btnTestConnection = document.getElementById('btn-test-connection');
+    const btnResetDemo = document.getElementById('btn-reset-demo');
+    const btnCopyAllSql = document.getElementById('btn-copy-all-sql');
+    const headerStatusDot = document.getElementById('header-status-dot');
+    const headerStatusLabel = document.getElementById('header-status-label');
+
+    function switchGuideTab(tab) {
+      const btnMhs = document.getElementById('guide-tab-mhs');
+      const btnDosen = document.getElementById('guide-tab-dosen');
+      const panelMhs = document.getElementById('guide-panel-mhs');
+      const panelDosen = document.getElementById('guide-panel-dosen');
+      if (!btnMhs || !btnDosen || !panelMhs || !panelDosen) return;
+
+      if (tab === 'dosen' || tab === 'guru') {
+        btnDosen.className = 'px-5 py-2.5 rounded-xl text-xs font-black transition bg-white text-slate-950 shadow-sm cursor-pointer flex items-center justify-center gap-2';
+        btnMhs.className = 'px-5 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 cursor-pointer flex items-center justify-center gap-2';
+        panelMhs.classList.add('hidden');
+        panelMhs.classList.remove('grid');
+        panelDosen.classList.remove('hidden');
+        panelDosen.classList.add('grid');
+      } else {
+        btnMhs.className = 'px-5 py-2.5 rounded-xl text-xs font-black transition bg-white text-slate-950 shadow-sm cursor-pointer flex items-center justify-center gap-2';
+        btnDosen.className = 'px-5 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 cursor-pointer flex items-center justify-center gap-2';
+        panelDosen.classList.add('hidden');
+        panelDosen.classList.remove('grid');
+        panelMhs.classList.remove('hidden');
+        panelMhs.classList.add('grid');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      syncHeaderStatus();
+      if (window.supabaseService && typeof window.supabaseService.ensureRemoteConfig === 'function') {
+        await window.supabaseService.ensureRemoteConfig();
+        syncHeaderStatus();
+      }
+    });
+
+    function syncHeaderStatus() {
+      const config = window.supabaseService.getConfig();
+      if (cfgUrl) cfgUrl.value = config.url || '';
+      if (cfgKey) cfgKey.value = config.key || '';
+
+      if (headerStatusDot && headerStatusLabel) {
+        if (config.isConfigured) {
+          headerStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+          headerStatusLabel.innerText = 'Supabase Terhubung';
+        } else {
+          headerStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+          headerStatusLabel.innerText = 'Server Presensi SMA Aktif';
+        }
+      }
+    }
+
+    const btnOpenSql = document.getElementById('btn-open-sql');
+    const btnCloseSqlModal = document.getElementById('btn-close-sql-modal');
+    const modalSqlGuide = document.getElementById('modal-sql-guide');
+
+    if (btnOpenSql && modalSqlGuide) {
+      btnOpenSql.addEventListener('click', () => modalSqlGuide.classList.remove('hidden'));
+    }
+    if (btnCloseSqlModal && modalSqlGuide) {
+      btnCloseSqlModal.addEventListener('click', () => modalSqlGuide.classList.add('hidden'));
+    }
+    btnOpenConfig.addEventListener('click', () => modalConfig.classList.remove('hidden'));
+    btnCloseConfig.addEventListener('click', () => modalConfig.classList.add('hidden'));
+
+    if (modalConfig) {
+      modalConfig.addEventListener('click', (e) => {
+        if (e.target === modalConfig) modalConfig.classList.add('hidden');
+      });
+    }
+
+    btnTestConnection.addEventListener('click', async () => {
+      cfgFeedback.classList.remove('hidden');
+      cfgFeedback.className = 'p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs';
+      cfgFeedback.innerText = 'Menguji koneksi ke database Supabase...';
+
+      try {
+        await window.supabaseService.saveConfig(cfgUrl.value, cfgKey.value);
+        const res = await window.supabaseService.testConnection();
+
+        if (res.success) {
+          cfgFeedback.className = 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold';
+          cfgFeedback.innerText = `✓ ${res.message}`;
+        } else {
+          cfgFeedback.className = 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs';
+          cfgFeedback.innerText = `✗ ${res.message}`;
+        }
+      } catch (err) {
+        cfgFeedback.className = 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs';
+        cfgFeedback.innerText = `✗ Gagal menguji koneksi: ${err?.message || err}`;
+      }
+      syncHeaderStatus();
+    });
+
+    formConfig.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await window.supabaseService.saveConfig(cfgUrl.value, cfgKey.value);
+        syncHeaderStatus();
+        cfgFeedback.classList.remove('hidden');
+        cfgFeedback.className = 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold';
+        cfgFeedback.innerText = '✓ Pengaturan Supabase berhasil disimpan.';
+        setTimeout(() => modalConfig.classList.add('hidden'), 800);
+      } catch (err) {
+        cfgFeedback.classList.remove('hidden');
+        cfgFeedback.className = 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs';
+        cfgFeedback.innerText = `✗ Gagal menyimpan konfigurasi: ${err?.message || err}`;
+      }
+    });
+
+    btnResetDemo.addEventListener('click', async () => {
+      try {
+        await window.supabaseService.saveConfig('', '');
+        await window.supabaseService.resetLocalData();
+      } catch (err) {}
+      syncHeaderStatus();
+      cfgFeedback.classList.remove('hidden');
+      cfgFeedback.className = 'p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold';
+      cfgFeedback.innerText = '✓ Data presensi hari ini telah direset.';
+      setTimeout(() => modalConfig.classList.add('hidden'), 900);
+    });
+
+    btnCopyAllSql.addEventListener('click', () => {
+      const sql = document.getElementById('sql-code-block').innerText;
+      navigator.clipboard.writeText(sql).then(() => {
+        const originalText = btnCopyAllSql.innerHTML;
+        btnCopyAllSql.innerHTML = '<span>✓</span> Berhasil Disalin!';
+        setTimeout(() => { btnCopyAllSql.innerHTML = originalText; }, 2000);
+      });
+    });
+  </script>
+</body>
+</html>

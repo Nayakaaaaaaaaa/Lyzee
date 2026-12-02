@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    window.addEventListener('unhandledrejection', function(e) {
+      if (e.reason && (
+        (e.reason.message && (e.reason.message.includes('WebSocket') || e.reason.message.includes('closed without opened'))) ||
+        (typeof e.reason.stack === 'string' && e.reason.stack.includes('@vite/client'))
+      )) {
+        e.preventDefault();
+      }
+    });
+  </script>
+  <title>Pendaftaran Wajah Siswa SMAN 9 JENEPONTO - Presensi Wajah</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>body{font-family:Inter,sans-serif}.camera-frame{background:#0f172a;border-radius:1.25rem;position:relative;overflow:hidden}.face-guide-oval{pointer-events:none;border:3px dashed #3b82f6b3;border-radius:50%;width:200px;height:260px;transition:all .3s;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 9999px #0f172a73}.face-guide-oval.detected{border-style:solid;border-color:#10b981;box-shadow:0 0 0 9999px #0f172a40,0 0 25px #10b98180}</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <a href="index.html" class="p-2 -ml-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="Kembali ke Beranda">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+          </svg>
+        </a>
+        <div class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-0.5 shadow-xs overflow-hidden">
+          <img src="images/logo-sman9-jeneponto.jpg" alt="Logo SMAN 9 JENEPONTO" class="w-full h-full object-contain" />
+        </div>
+        <div>
+          <h1 class="font-bold text-slate-900 text-base sm:text-lg leading-tight">Pendaftaran Wajah Siswa SMAN 9 JENEPONTO</h1>
+          <p class="text-xs text-slate-500">SMAN 9 JENEPONTO • Registrasi Biometrik Wajah &amp; Data NIS/NISN</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="mahasiswa.html" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition flex items-center gap-1">
+          <span>←</span> Portal Siswa
+        </a>
+        <span id="db-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="db-status-text">Memeriksa Database</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+    <div id="model-loader-container" class="mb-6 p-4 rounded-xl bg-blue-50 border border-blue-200 shadow-xs transition-all">
+      <div class="flex items-start gap-3.5">
+        <div class="p-2 bg-blue-600 text-white rounded-lg animate-spin">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-sm font-semibold text-blue-900" id="model-loader-title">Memuat Model AI Face Recognition...</span>
+            <span class="text-xs font-bold text-blue-700" id="model-loader-percent">15%</span>
+          </div>
+          <div class="w-full bg-blue-200 rounded-full h-2 overflow-hidden">
+            <div id="model-loader-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 15%;"></div>
+          </div>
+          <p class="text-xs text-blue-700 mt-1.5" id="model-loader-desc">
+            Memuat neural network wajah secara paralel agar cepat siap...
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+
+      <!-- Camera Viewport -->
+      <div class="md:col-span-7 flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+            <span>📷</span> Pemindaian Wajah Depan
+          </h2>
+          <span id="camera-status-pill" class="text-xs px-2.5 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600">
+            Kamera Menyiapkan...
+          </span>
+        </div>
+
+        <div class="camera-frame aspect-4/3 sm:aspect-square w-full flex items-center justify-center relative">
+          <video id="video-feed" autoplay playsinline muted class="w-full h-full object-cover transform scale-x-[-1]"></video>
+          <canvas id="canvas-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+          <div id="face-guide" class="face-guide-oval"></div>
+
+          <div id="face-detection-banner" class="absolute bottom-3 left-3 right-3 bg-slate-900/85 backdrop-blur-md px-3 py-2 rounded-xl text-center text-xs text-white flex items-center justify-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+            <span id="face-detection-text">Posisikan wajah Anda tepat di dalam bingkai oval</span>
+          </div>
+        </div>
+
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-toggle-mirror-daftar" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+              <span id="mirror-icon-daftar">🪞</span> Cermin
+            </button>
+            <button type="button" id="btn-toggle-camera" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+              🔄 Kamera
+            </button>
+            <button type="button" id="btn-demo-face" class="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium transition">
+              ✨ Simulasi
+            </button>
+          </div>
+          <span class="text-slate-400">Pencahayaan cukup</span>
+        </div>
+      </div>
+
+      <!-- Form Data Siswa -->
+      <div class="md:col-span-5 flex flex-col justify-between pt-2 md:pt-0">
+        <form id="form-pendaftaran" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1 flex items-center justify-between">
+              <span>Pilih Siswa Terdaftar:</span>
+              <span class="text-[10px] text-blue-600 font-semibold">5 Siswa Demo</span>
+            </label>
+            <select id="select-preset-student" class="w-full px-3.5 py-2.5 rounded-xl border border-blue-200 bg-blue-50/60 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              <option value="">-- Pilih dari Daftar Siswa SMA --</option>
+              <option value="2026001|0081234501|Alvyn Cahya Kusuma|XII IPA 1">Alvyn Cahya Kusuma (NIS: 2026001)</option>
+              <option value="2026002|0081234502|Nayaka Arkana Mahya Wisesa|XII IPA 1">Nayaka Arkana Mahya Wisesa (NIS: 2026002)</option>
+              <option value="2026003|0081234503|Muhammad Athar Agitama|XII IPA 1">Muhammad Athar Agitama (NIS: 2026003)</option>
+              <option value="2026004|0081234504|Andika Galuh Pramudya|XII IPA 2">Andika Galuh Pramudya (NIS: 2026004)</option>
+              <option value="2026005|0081234505|Aedrian Khaidarkarrar Hadhyan|XII IPS 1">Aedrian Khaidarkarrar Hadhyan (NIS: 2026005)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="nama" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+              Nama Lengkap Siswa <span class="text-rose-500">*</span>
+            </label>
+            <input type="text" id="nama" name="nama" required placeholder="Contoh: Nayaka Arkana"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="nim" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                NIS <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="nim" name="nim" required placeholder="2026002"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none uppercase font-mono">
+            </div>
+            <div>
+              <label for="nisn" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                NISN (Password)
+              </label>
+              <input type="text" id="nisn" name="nisn" placeholder="0081234502"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono">
+            </div>
+          </div>
+
+          <div>
+            <label for="jurusan" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+              Kelas / Peminatan
+            </label>
+            <select id="jurusan" name="jurusan"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white transition">
+              <option value="XII IPA 1" selected>XII IPA 1</option>
+              <option value="XII IPA 2">XII IPA 2</option>
+              <option value="XII IPA 3">XII IPA 3</option>
+              <option value="XII IPS 1">XII IPS 1</option>
+              <option value="XII IPS 2">XII IPS 2</option>
+              <option value="XI IPA 1">XI IPA 1</option>
+              <option value="XI IPA 2">XI IPA 2</option>
+              <option value="XI IPS 1">XI IPS 1</option>
+              <option value="X Merdeka 1">X Merdeka 1</option>
+              <option value="X Merdeka 2">X Merdeka 2</option>
+            </select>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold text-slate-700">Ekstraksi Descriptor Wajah:</span>
+              <span id="descriptor-status-badge" class="font-bold text-amber-600 flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Belum Siap
+              </span>
+            </div>
+            <p id="descriptor-status-detail" class="text-[11px] text-slate-500 leading-relaxed">
+              Sistem mengekstrak 128 fitur wajah secara otomatis saat wajah terlihat di kamera.
+            </p>
+          </div>
+
+          <button type="submit" id="btn-submit" disabled
+            class="w-full py-3.5 px-4 rounded-xl bg-blue-800 hover:bg-blue-900 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md shadow-blue-800/20 transition-all flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+            <span id="btn-submit-text">Ambil Foto &amp; Daftarkan Wajah</span>
+          </button>
+        </form>
+
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-start gap-2 text-[11px] text-slate-400">
+          <span>🔒</span>
+          <span>Data wajah dikonversi menjadi vektor numerik 128-d untuk pemindaian cepat di kelas SMA.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Registration Result Modal -->
+    <div id="modal-success" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-100 transform transition-all">
+        <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl font-bold">✓</div>
+        <h3 class="text-lg font-bold text-slate-900 mb-1">Pendaftaran Berhasil!</h3>
+        <p class="text-xs text-slate-500 mb-4" id="modal-success-desc">Data siswa dan vektor biometrik wajah telah tersimpan.</p>
+
+        <div class="w-24 h-24 rounded-full overflow-hidden mx-auto mb-4 border-2 border-emerald-500 shadow-sm">
+          <img id="modal-preview-photo" src="" alt="Wajah Siswa" class="w-full h-full object-cover">
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-3 mb-5 text-left text-xs space-y-1">
+          <div class="flex justify-between"><span class="text-slate-500">Nama:</span> <span class="font-bold text-slate-800" id="res-nama">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">NIS:</span> <span class="font-mono font-bold text-slate-800" id="res-nim">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Vektor AI:</span> <span class="text-emerald-700 font-semibold">128 dimensi (Tersimpan)</span></div>
+        </div>
+
+        <div class="flex gap-2">
+          <button type="button" id="btn-modal-close" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition">
+            Daftar Siswa Lain
+          </button>
+          <a href="mahasiswa.html" class="flex-1 py-2.5 px-3 rounded-xl bg-blue-800 hover:bg-blue-900 text-white font-bold text-xs transition flex items-center justify-center gap-1 shadow-sm">
+            Buka Portal Siswa →
+          </a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/supabase-config.js?v=20261202g"></script>
+  <script src="js/face-service.js?v=20261202g"></script>
+
+  <script>
+    let isModelReady = false;
+    let isCameraActive = false;
+    let liveDetectionInterval = null;
+    let isDetectingLoop = false;
+    let currentDescriptor = null;
+    let descriptorHistory = [];
+    let currentSnapshotPhoto = null;
+
+    const modelLoaderContainer = document.getElementById('model-loader-container');
+    const modelLoaderBar = document.getElementById('model-loader-bar');
+    const modelLoaderPercent = document.getElementById('model-loader-percent');
+    const modelLoaderTitle = document.getElementById('model-loader-title');
+    const modelLoaderDesc = document.getElementById('model-loader-desc');
+    const video = document.getElementById('video-feed');
+    const faceGuide = document.getElementById('face-guide');
+    const faceDetectionBanner = document.getElementById('face-detection-banner');
+    const faceDetectionText = document.getElementById('face-detection-text');
+    const cameraStatusPill = document.getElementById('camera-status-pill');
+    const btnSubmit = document.getElementById('btn-submit');
+    const btnSubmitText = document.getElementById('btn-submit-text');
+    const formPendaftaran = document.getElementById('form-pendaftaran');
+    const descriptorStatusBadge = document.getElementById('descriptor-status-badge');
+    const descriptorStatusDetail = document.getElementById('descriptor-status-detail');
+    const btnToggleCamera = document.getElementById('btn-toggle-camera');
+    const btnDemoFace = document.getElementById('btn-demo-face');
+    const dbStatusBadge = document.getElementById('db-status-badge');
+    const dbStatusText = document.getElementById('db-status-text');
+
+    const modalSuccess = document.getElementById('modal-success');
+    const modalPreviewPhoto = document.getElementById('modal-preview-photo');
+    const resNama = document.getElementById('res-nama');
+    const resNim = document.getElementById('res-nim');
+    const btnModalClose = document.getElementById('btn-modal-close');
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      checkDatabaseStatus();
+      initModelAndCamera();
+
+      const presetSelect = document.getElementById('select-preset-student');
+      const namaInput = document.getElementById('nama');
+      const nimInput = document.getElementById('nim');
+      const nisnInput = document.getElementById('nisn');
+      const jurusanSelect = document.getElementById('jurusan');
+
+      if (presetSelect) {
+        presetSelect.addEventListener('change', (e) => {
+          if (!e.target.value) return;
+          const [pNis, pNisn, pNama, pKelas] = e.target.value.split('|');
+          if (nimInput) nimInput.value = pNis;
+          if (nisnInput) nisnInput.value = pNisn;
+          if (namaInput) namaInput.value = pNama;
+          if (jurusanSelect) jurusanSelect.value = pKelas;
+        });
+      }
+
+      const saved = localStorage.getItem('ui_sso_session');
+      if (saved) {
+        try {
+          const sess = JSON.parse(saved);
+          if ((sess.role === 'siswa' || sess.role === 'mahasiswa') && sess.user) {
+            if (nimInput && !nimInput.value) nimInput.value = sess.user.nis || sess.user.nim || '';
+            if (nisnInput && !nisnInput.value) nisnInput.value = sess.user.nisn || '';
+            if (namaInput && !namaInput.value) namaInput.value = sess.user.nama || '';
+            if (jurusanSelect && sess.user.jurusan) jurusanSelect.value = sess.user.jurusan;
+          }
+        } catch (e) {}
+      }
+    });
+
+    async function checkDatabaseStatus() {
+      const config = window.supabaseService.getConfig();
+      dbStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+      dbStatusText.innerText = config.isConfigured ? 'Supabase Terhubung' : 'Server Sekolah Terhubung';
+    }
+
+    async function initModelAndCamera() {
+      window.faceService.onProgress((percent, text) => {
+        modelLoaderBar.style.width = `${percent}%`;
+        modelLoaderPercent.innerText = `${percent}%`;
+        modelLoaderDesc.innerText = text;
+      });
+
+      try {
+        await Promise.all([
+          window.faceService.loadModels().then(() => { isModelReady = true; }),
+          startCameraStream()
+        ]);
+
+        modelLoaderTitle.innerText = 'Model AI Siap Digunakan!';
+        modelLoaderDesc.innerText = 'Neural network wajah berhasil dimuat.';
+        setTimeout(() => {
+          modelLoaderContainer.classList.add('opacity-0', 'h-0', 'overflow-hidden', 'p-0', 'mb-0');
+        }, 250);
+      } catch (err) {
+        modelLoaderTitle.innerText = 'Gagal Memuat Model AI';
+        modelLoaderTitle.classList.replace('text-blue-900', 'text-rose-900');
+        modelLoaderDesc.innerText = `${err.message}. Anda masih dapat menggunakan tombol "Simulasi".`;
+        modelLoaderBar.classList.replace('bg-blue-600', 'bg-rose-500');
+        cameraStatusPill.innerText = 'Mode Simulasi';
+        cameraStatusPill.className = 'text-xs px-2.5 py-0.5 rounded-full font-medium bg-rose-50 text-rose-700';
+      }
+    }
+
+    async function startCameraStream() {
+      try {
+        cameraStatusPill.innerText = 'Kamera Aktif';
+        cameraStatusPill.className = 'text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-50 text-emerald-700';
+        await window.faceService.startCamera(video, { width: 640, height: 480, facingMode: 'user' });
+        isCameraActive = true;
+        startLiveFaceDetection();
+      } catch (err) {
+        cameraStatusPill.innerText = 'Kamera Tidak Tersedia';
+        cameraStatusPill.className = 'text-xs px-2.5 py-0.5 rounded-full font-medium bg-amber-50 text-amber-700';
+        faceDetectionText.innerText = 'Kamera tidak aktif. Klik "Simulasi" untuk uji coba.';
+      }
+    }
+
+    function startLiveFaceDetection() {
+      if (liveDetectionInterval) clearInterval(liveDetectionInterval);
+
+      liveDetectionInterval = setInterval(async () => {
+        if (isDetectingLoop || !isCameraActive || video.paused || video.ended || !isModelReady) return;
+        isDetectingLoop = true;
+        try {
+          const detection = await window.faceService.detectFaceAndExtractDescriptor(video, 0.50, 320);
+          if (detection) {
+            faceGuide.classList.add('detected');
+            descriptorHistory.push(Array.from(detection.descriptor));
+            if (descriptorHistory.length > 3) descriptorHistory.shift();
+
+            const averaged = new Array(128).fill(0);
+            for (const vec of descriptorHistory) {
+              for (let i = 0; i < 128; i++) averaged[i] += vec[i];
+            }
+            for (let i = 0; i < 128; i++) averaged[i] /= descriptorHistory.length;
+            currentDescriptor = averaged;
+
+            faceDetectionText.innerText = descriptorHistory.length >= 3
+              ? 'Wajah Terkunci Akurat! Tekan tombol daftar di samping.'
+              : `Memindai detail wajah (${descriptorHistory.length}/3)...`;
+            faceDetectionBanner.classList.replace('bg-slate-900/85', 'bg-emerald-900/90');
+            descriptorStatusBadge.className = 'font-bold text-emerald-600 flex items-center gap-1';
+            descriptorStatusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Siap Disimpan';
+            descriptorStatusDetail.innerText = `Vektor biometrik 128-d (${descriptorHistory.length} sampel) siap disimpan.`;
+            btnSubmit.disabled = false;
+          } else {
+            descriptorHistory = [];
+            faceGuide.classList.remove('detected');
+            faceDetectionText.innerText = 'Posisikan wajah Anda tepat di dalam bingkai oval';
+            faceDetectionBanner.classList.replace('bg-emerald-900/90', 'bg-slate-900/85');
+            if (!currentDescriptor) {
+              descriptorStatusBadge.className = 'font-bold text-amber-600 flex items-center gap-1';
+              descriptorStatusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Mencari Wajah...';
+              btnSubmit.disabled = true;
+            }
+          }
+        } catch (e) {} finally {
+          isDetectingLoop = false;
+        }
+      }, 150);
+    }
+
+    btnDemoFace.addEventListener('click', () => {
+      const simulatedDescriptor = Array.from({ length: 128 }, (_, i) => Math.sin((i + Date.now()) * 0.1) * 0.1);
+      currentDescriptor = simulatedDescriptor;
+      currentSnapshotPhoto = '';
+      faceGuide.classList.add('detected');
+      faceDetectionText.innerText = '✨ Mode Simulasi: Wajah Siap Digunakan!';
+      faceDetectionBanner.className = 'absolute bottom-3 left-3 right-3 bg-indigo-900/90 backdrop-blur-md px-3 py-2 rounded-xl text-center text-xs text-white flex items-center justify-center gap-2';
+      descriptorStatusBadge.className = 'font-bold text-indigo-600 flex items-center gap-1';
+      descriptorStatusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Vektor Simulasi Siap (128-d)';
+      btnSubmit.disabled = false;
+    });
+
+    let isCameraMirroredDaftar = true;
+    const btnToggleMirrorDaftar = document.getElementById('btn-toggle-mirror-daftar');
+    const mirrorIconDaftar = document.getElementById('mirror-icon-daftar');
+
+    btnToggleMirrorDaftar.addEventListener('click', () => {
+      isCameraMirroredDaftar = !isCameraMirroredDaftar;
+      video.style.transform = isCameraMirroredDaftar ? 'scaleX(-1)' : 'none';
+      mirrorIconDaftar.innerText = isCameraMirroredDaftar ? '🪞' : '📹';
+    });
+
+    btnToggleCamera.addEventListener('click', async () => {
+      await startCameraStream();
+    });
+
+    formPendaftaran.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const nama = document.getElementById('nama').value.trim();
+      const nis = document.getElementById('nim').value.trim().toUpperCase();
+      const nisn = (document.getElementById('nisn').value || '').trim() || '0081234599';
+      const jurusan = document.getElementById('jurusan').value;
+
+      if (!nama || !nis) {
+        showDaftarToast('Mohon lengkapi Nama dan NIS Siswa.', 'error');
+        return;
+      }
+
+      if (!currentDescriptor || currentDescriptor.length !== 128) {
+        showDaftarToast('Wajah belum berhasil dideteksi. Pastikan wajah terlihat di kamera atau klik "Simulasi".', 'error');
+        return;
+      }
+
+      btnSubmit.disabled = true;
+      btnSubmitText.innerText = 'Menyimpan Data Siswa...';
+
+      try {
+        let photoUrl = currentSnapshotPhoto;
+        if (isCameraActive && video.videoWidth > 0) {
+          photoUrl = window.faceService.captureSnapshot(video);
+        }
+
+        const studentData = {
+          nim: nis,
+          nis: nis,
+          nisn: nisn,
+          nama,
+          jurusan,
+          descriptor: currentDescriptor,
+          photo_url: photoUrl
+        };
+
+        await window.supabaseService.insertMahasiswa(studentData);
+
+        localStorage.setItem('ui_sso_session', JSON.stringify({
+          role: 'siswa',
+          user: {
+            nim: nis,
+            nis: nis,
+            nisn: nisn,
+            nama,
+            email: `${nis}@sman.sch.id`,
+            jurusan,
+            photo_url: photoUrl
+          },
+          timestamp: new Date().toISOString()
+        }));
+
+        resNama.innerText = nama;
+        resNim.innerText = nis;
+        modalPreviewPhoto.src = photoUrl || "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23dfe5e7%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2246%22%20r%3D%2222%22%20fill%3D%22%23ffffff%22%2F%3E%3Cpath%20d%3D%22M22%20128c0-23.2%2018.8-40%2042-40s42%2016.8%2042%2040z%22%20fill%3D%22%23ffffff%22%2F%3E%3C%2Fsvg%3E";
+        modalSuccess.classList.remove('hidden');
+      } catch (err) {
+        showDaftarToast(`Gagal mendaftar: ${err.message}`, 'error');
+      } finally {
+        btnSubmit.disabled = false;
+        btnSubmitText.innerText = 'Ambil Foto & Daftarkan Wajah';
+      }
+    });
+
+    function showDaftarToast(msg, type = 'info') {
+      let toast = document.getElementById('daftar-toast-box');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'daftar-toast-box';
+        toast.className = 'fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl font-bold text-xs flex items-center gap-2 transition-all duration-300';
+        document.body.appendChild(toast);
+      }
+      toast.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl font-bold text-xs flex items-center gap-2 transition-all duration-300 ${type === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`;
+      toast.innerHTML = `<span>${type === 'error' ? '❌' : '✅'}</span> <span>${msg}</span>`;
+      toast.classList.remove('hidden', 'opacity-0');
+      setTimeout(() => toast.classList.add('opacity-0'), 3500);
+    }
+
+    btnModalClose.addEventListener('click', () => {
+      modalSuccess.classList.add('hidden');
+      formPendaftaran.reset();
+      currentDescriptor = null;
+      btnSubmit.disabled = true;
+    });
+  </script>
+</body>
+</html>

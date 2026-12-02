@@ -1,0 +1,2158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    window.addEventListener('unhandledrejection', function(e) {
+      if (e.reason && (
+        (e.reason.message && (e.reason.message.includes('WebSocket') || e.reason.message.includes('closed without opened'))) ||
+        (typeof e.reason.stack === 'string' && e.reason.stack.includes('@vite/client'))
+      )) {
+        e.preventDefault();
+      }
+    });
+  </script>
+  <title>Dashboard Guru &amp; Rekap Kehadiran Siswa - SMAN 9 JENEPONTO</title>
+  <meta name="description" content="Dasbor Guru dan Wali Kelas SMAN 9 JENEPONTO untuk memantau presensi wajah siswa real-time, mode PJJ daring, dan persetujuan surat izin." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js?v=20261202g"></script>
+  <script src="js/location-service.js?v=20261202g"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>body{font-family:Inter,sans-serif}</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-amber-400 selection:text-slate-900">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <a href="index.html" class="p-2 -ml-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="Kembali ke Beranda">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+          </svg>
+        </a>
+        <div class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-0.5 shadow-xs overflow-hidden">
+          <img src="images/logo-sman9-jeneponto.jpg" alt="Logo SMAN 9 JENEPONTO" class="w-full h-full object-contain" />
+        </div>
+        <div>
+          <h1 class="font-bold text-slate-900 text-base sm:text-lg leading-tight">Dashboard Guru SMAN 9 JENEPONTO</h1>
+          <p class="text-xs text-slate-500 flex items-center gap-2">
+            <span id="dosen-header-name" class="font-semibold text-slate-700">Budi Santoso, S.Pd.</span>
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+            <span class="text-emerald-600 font-medium flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> SSO Sekolah Aktif
+            </span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div class="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+          <span class="text-xs text-slate-500">📅</span>
+          <input type="date" id="filter-date" class="bg-transparent text-xs font-semibold text-slate-700 outline-none cursor-pointer">
+        </div>
+
+        <button type="button" onclick="openSessionModal()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+          <span>⚙️</span> Atur Sesi &amp; Keterlambatan
+        </button>
+
+        <a id="btn-open-kiosk-header" href="absen.html" target="_blank" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5 shadow-sm">
+          <span>🎥</span> Nyalakan Kamera Kelas
+        </a>
+
+        <a href="sso.html" class="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-600 text-xs font-bold transition">
+          Ganti Akun SSO
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Teacher Schedule & Subject Selector Banner -->
+  <div class="bg-slate-900 text-slate-100 px-4 sm:px-6 py-3 border-b border-slate-800 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30 flex items-center gap-1">
+          <span>🏫</span> Mata Pelajaran:
+        </span>
+        <select id="select-dashboard-course" class="bg-slate-800 border border-slate-700 text-white font-bold px-3 py-1.5 rounded-xl outline-none focus:border-amber-400 cursor-pointer">
+        </select>
+      </div>
+
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="text-slate-400">Jadwal Mengajar Hari Ini:</span>
+        <div id="dosen-schedule-chips" class="flex items-center gap-2 flex-wrap">
+        </div>
+        <button type="button" onclick="openAddScheduleModal()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold text-[11px] transition cursor-pointer">
+          + Tambah Mapel/Jadwal
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Session Live Alert Banner -->
+  <div id="active-session-banner" class="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white px-4 sm:px-6 py-2.5 text-xs shadow-inner">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping mt-1 sm:mt-0 shrink-0"></span>
+        <div>
+          <span>
+            <strong>Sesi Pelajaran Aktif:</strong> <span id="banner-course-name">[FIS12] Fisika (XII IPA 1)</span> •
+            Mulai: <span id="banner-start-time" class="font-mono font-bold">07:30</span> WIB •
+            Toleransi Terlambat: <span id="banner-tolerance" class="font-bold">15 Menit</span> (Lewat <span id="banner-cutoff-time" class="font-mono font-bold">07:45</span> otomatis berstatus <strong>Terlambat</strong>).
+          </span>
+          <div id="banner-session-desc" class="text-[11px] text-amber-100 mt-0.5"></div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <button
+          id="btn-toggle-daring"
+          type="button"
+          onclick="toggleDaringMode()"
+          class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white font-bold text-[11px] transition flex items-center gap-1.5 shadow-xs border border-sky-400/40 cursor-pointer"
+          title="Buka presensi daring/PJJ mandiri untuk siswa lewat HP/laptop"
+        >
+          <span id="icon-mode-daring">🌐</span>
+          <span id="label-mode-daring">Aktifkan Mode Daring</span>
+        </button>
+        <a href="absen.html" id="btn-open-kiosk" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] transition flex items-center gap-1 shadow-xs">
+          <span>🎥</span> Buka Kamera Kelas (Tatap Muka)
+        </a>
+        <button type="button" onclick="openSessionModal()" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white font-bold text-[11px] transition cursor-pointer">
+          Ubah Toleransi
+        </button>
+        <button type="button" onclick="closeActiveSession()" class="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-white font-bold text-[11px] transition cursor-pointer">
+          Tutup Sesi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+    <!-- Top KPI Metric Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-500 mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider">Hadir Tepat Waktu</span>
+          <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600 text-sm">✅</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metric-hadir" class="text-3xl font-extrabold text-emerald-600">0</span>
+          <span class="text-xs text-slate-400 font-medium">Siswa</span>
+        </div>
+        <p class="text-[11px] text-emerald-700 font-medium mt-2">Terverifikasi Pemindai Wajah</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-amber-200 shadow-xs flex flex-col justify-between bg-gradient-to-b from-white to-amber-50/30">
+        <div class="flex items-center justify-between text-amber-700 mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider">Terlambat</span>
+          <span class="p-2 rounded-xl bg-amber-100 text-amber-800 text-sm font-bold">⏱️</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metric-terlambat" class="text-3xl font-extrabold text-amber-600">0</span>
+          <span class="text-xs text-slate-400 font-medium">Siswa</span>
+        </div>
+        <p class="text-[11px] text-amber-800 font-medium mt-2">Melewati batas toleransi guru</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-blue-200 shadow-xs flex flex-col justify-between">
+        <div class="flex items-center justify-between text-blue-600 mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider">Izin &amp; Sakit Disetujui</span>
+          <span class="p-2 rounded-xl bg-blue-50 text-blue-700 text-sm">📄</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metric-izin" class="text-3xl font-extrabold text-blue-600">0</span>
+          <span class="text-xs text-slate-400 font-medium">Surat Diterima</span>
+        </div>
+        <p class="text-[11px] text-blue-700 font-medium mt-2">Disetujui Guru Mapel / Wali Kelas</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-xs flex flex-col justify-between bg-gradient-to-b from-white to-rose-50/30">
+        <div class="flex items-center justify-between text-rose-600 mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider">TIDAK HADIR / Alpha</span>
+          <span class="p-2 rounded-xl bg-rose-100 text-rose-700 text-sm font-bold">⚠️</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="metric-belum-hadir" class="text-3xl font-extrabold text-rose-600">0</span>
+          <span class="text-xs text-slate-400 font-medium">Siswa</span>
+        </div>
+        <p class="text-[11px] text-rose-700 mt-2 font-medium">Belum memindai wajah di kelas</p>
+      </div>
+    </div>
+
+    <!-- Main Content Tabs & Table -->
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="tab-kehadiran-btn" onclick="switchTab('kehadiran')" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+            <span>✅</span> Siswa Hadir (<span id="tab-hadir-count">0</span>)
+          </button>
+          <button type="button" id="tab-alpha-btn" onclick="switchTab('alpha')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition flex items-center gap-1.5 cursor-pointer">
+            <span>❌</span> Belum Hadir / Alpha (<span id="tab-alpha-count">0</span>)
+          </button>
+          <button type="button" id="tab-izin-btn" onclick="switchTab('izin')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition flex items-center gap-1.5 cursor-pointer">
+            <span>📄</span> Persetujuan Surat Izin/Sakit (<span id="tab-izin-count">0</span>)
+          </button>
+          <button type="button" id="tab-jadwal-btn" onclick="switchTab('jadwal')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex items-center gap-1.5 cursor-pointer">
+            <span>🗓️</span> Jadwal Mengajar (<span id="tab-sched-count">0</span>)
+          </button>
+          <button type="button" id="tab-lokasi-btn" onclick="switchTab('lokasi')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition flex items-center gap-1.5 cursor-pointer">
+            <span>📍</span> Peta &amp; Lokasi Sekolah
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">🔍</span>
+            <input type="text" id="search-input" placeholder="Cari Nama / NIS..."
+              class="pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-400 focus:border-amber-400 outline-none w-44 sm:w-56 transition">
+          </div>
+
+          <button type="button" onclick="loadDashboardData(true)" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer" title="Muat Ulang Data">
+            🔄
+          </button>
+
+          <button type="button" onclick="exportToExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition cursor-pointer">
+            <span>📊</span> Export Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <!-- View 1: Attendance Table -->
+      <div id="view-kehadiran" class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
+              <th class="py-3 px-4 w-12 text-center">No</th>
+              <th class="py-3 px-4">Bukti Pemindai</th>
+              <th class="py-3 px-4">Nama Siswa</th>
+              <th class="py-3 px-4">NIS</th>
+              <th class="py-3 px-4">Waktu Presensi</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4">Metode</th>
+              <th class="py-3 px-4 text-right">Audit Anti-Tipsen</th>
+            </tr>
+          </thead>
+          <tbody id="table-kehadiran-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+
+        <div id="kehadiran-empty-state" class="text-center py-16 px-4 hidden">
+          <div class="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-2xl text-slate-400">📋</div>
+          <h4 class="text-sm font-bold text-slate-700 mb-1">Belum Ada Presensi Masuk di Pelajaran Ini</h4>
+          <p class="text-xs text-slate-400 max-w-sm mx-auto mb-4">
+            Siswa belum melewati pemindai kamera kelas untuk sesi mata pelajaran ini.
+          </p>
+          <a href="absen.html" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition">
+            Buka Scanner Kiosk Kelas →
+          </a>
+        </div>
+      </div>
+
+      <!-- View 2: Absent Students Table -->
+      <div id="view-alpha" class="overflow-x-auto hidden">
+        <div class="p-3 bg-rose-50/70 border-b border-rose-100 flex items-center justify-between text-xs text-rose-800">
+          <div class="flex items-center gap-2">
+            <span class="font-bold">⚠️ Perhatian Guru:</span>
+            <span>Siswa di bawah ini belum memindai wajah di kelas pada mata pelajaran ini. Guru dapat menandai izin/sakit secara manual jika ada keterangan resmi orang tua.</span>
+          </div>
+        </div>
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-rose-50/30 border-b border-rose-100 text-rose-900 uppercase tracking-wider font-semibold">
+              <th class="py-3 px-4 w-12 text-center">No</th>
+              <th class="py-3 px-4">Foto Profil</th>
+              <th class="py-3 px-4">Nama Siswa</th>
+              <th class="py-3 px-4">NIS</th>
+              <th class="py-3 px-4">Kelas</th>
+              <th class="py-3 px-4">Status Saat Ini</th>
+              <th class="py-3 px-4 text-right">Tindakan Guru</th>
+            </tr>
+          </thead>
+          <tbody id="table-alpha-body" class="divide-y divide-rose-50"></tbody>
+        </table>
+
+        <div id="alpha-empty-state" class="text-center py-16 px-4 hidden">
+          <div class="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-3 text-2xl text-emerald-600">🎉</div>
+          <h4 class="text-sm font-bold text-slate-700 mb-1">Semua Siswa Hadir Lengkap!</h4>
+          <p class="text-xs text-slate-400 max-w-sm mx-auto">
+            Tidak ada siswa yang tidak hadir / alpha pada mata pelajaran ini hari ini.
+          </p>
+        </div>
+      </div>
+
+      <!-- View 3: Leave / Sick Request Approvals -->
+      <div id="view-izin" class="overflow-x-auto hidden">
+        <div class="p-3.5 bg-blue-50 border-b border-blue-100 flex items-center justify-between text-xs text-blue-900">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base">📄</span>
+            <span>
+              <strong>Persetujuan Surat Izin / Sakit Siswa:</strong> Guru atau Wali Kelas dapat memeriksa surat dokter / izin orang tua dan menekan tombol <strong>"Izinkan"</strong>.
+            </span>
+          </div>
+        </div>
+
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
+              <th class="py-3 px-4 w-12 text-center">No</th>
+              <th class="py-3 px-4">Siswa (NIS)</th>
+              <th class="py-3 px-4">Mata Pelajaran &amp; Tanggal</th>
+              <th class="py-3 px-4">Jenis &amp; Alasan</th>
+              <th class="py-3 px-4">Dokumen Bukti</th>
+              <th class="py-3 px-4">Status Pengajuan</th>
+              <th class="py-3 px-4 text-right">Keputusan Guru</th>
+            </tr>
+          </thead>
+          <tbody id="table-izin-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+
+        <div id="izin-empty-state" class="text-center py-16 px-4 hidden">
+          <div class="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-2xl text-slate-400">📄</div>
+          <h4 class="text-sm font-bold text-slate-700 mb-1">Tidak Ada Pengajuan Surat Masuk</h4>
+          <p class="text-xs text-slate-400 max-w-sm mx-auto">
+            Belum ada siswa yang mengunggah surat izin orang tua atau sakit untuk pelajaran ini.
+          </p>
+        </div>
+      </div>
+
+      <!-- View 4: Teacher Schedule Timetable -->
+      <div id="view-jadwal" class="p-6 hidden">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-base">Jadwal Mengajar Guru SMA</h3>
+            <p class="text-xs text-slate-500">Kelola jadwal pelajaran antar kelas dalam satu hari</p>
+          </div>
+          <button type="button" onclick="openAddScheduleModal()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold text-xs transition shadow-sm cursor-pointer">
+            + Tambah Jadwal Kelas
+          </button>
+        </div>
+
+        <div id="schedule-cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+
+      <!-- View 5: Google Maps & School Geofence -->
+      <div id="view-lokasi" class="p-5 sm:p-6 space-y-5 hidden">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-base flex items-center gap-2">
+              <span>📍</span> Peta Lokasi Sekolah &amp; Geofence Presensi (Google Maps)
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Cari titik SMAN 9 JENEPONTO via Google Places, klik pada peta untuk menyesuaikan pin gedung sekolah, atur radius absen, dan pantau posisi GPS siswa secara real-time.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="autoDiscoverSchoolPlace()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition shadow-2xs flex items-center gap-1.5 cursor-pointer">
+              <span>🏫</span> Cari SMAN 9 JENEPONTO
+            </button>
+            <button type="button" onclick="useCurrentGpsForSchool()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition shadow-2xs flex items-center gap-1.5 cursor-pointer">
+              <span>📡</span> Pakai GPS Saya
+            </button>
+          </div>
+        </div>
+
+        <!-- Controls & Search Bar -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs">
+          <div class="lg:col-span-5 flex items-center gap-2">
+            <input type="text" id="lokasi-search-input" placeholder="Cari alamat/kota, tempel link Google Maps, atau koordinat (-5.66, 119.73)..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-medium text-slate-800 outline-none focus:border-amber-400">
+            <button type="button" onclick="searchSchoolPlace()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black transition cursor-pointer whitespace-nowrap">
+              🔍 Cari
+            </button>
+          </div>
+          <div class="lg:col-span-2">
+            <select id="lokasi-radius-select" onchange="onRadiusSelectChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-amber-400 cursor-pointer">
+              <option value="50">Radius: 50 m</option>
+              <option value="100">Radius: 100 m</option>
+              <option value="150" selected>Radius: 150 m</option>
+              <option value="300">Radius: 300 m</option>
+              <option value="500">Radius: 500 m</option>
+              <option value="1000">Radius: 1 km</option>
+            </select>
+          </div>
+          <div class="lg:col-span-3">
+            <select id="lokasi-mode-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none focus:border-amber-400 cursor-pointer">
+              <option value="catat">Mode: Catat Jarak &amp; Status Area</option>
+              <option value="wajib_dalam_area">Mode: Wajib Dalam Radius (Tatap Muka)</option>
+            </select>
+          </div>
+          <div class="lg:col-span-2 flex">
+            <button type="button" id="btn-save-lokasi" onclick="saveSchoolGeofence()" class="w-full px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition shadow-sm cursor-pointer">
+              💾 Simpan Lokasi
+            </button>
+          </div>
+          <div class="lg:col-span-12 pt-3 mt-1 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="lokasi-blokir-fakegps" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500">
+                <span class="font-bold text-slate-800">🛡️ Blokir Otomatis Indikasi Fake GPS</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="lokasi-wajib-wifi" class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                <span class="font-bold text-slate-800">📶 Kunci ke Wi-Fi Sekolah (Tatap Muka)</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="lokasi-wifi-ip-badge" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-mono text-[11px] text-slate-600">IP Wi-Fi: Belum dikunci</span>
+              <button type="button" onclick="captureSchoolWifiIp()" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold text-[11px] transition cursor-pointer">
+                📡 Pakai IP Wi-Fi Saat Ini
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Place Search Result Candidates -->
+        <div id="lokasi-search-results" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+
+        <!-- Summary Info Pills -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="p-3 rounded-2xl bg-white border border-slate-200">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Titik Koordinat Sekolah</span>
+            <span id="lokasi-coord-display" class="font-mono font-bold text-slate-900 text-xs">Belum dipilih</span>
+          </div>
+          <div class="p-3 rounded-2xl bg-white border border-slate-200">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Alamat Terdeteksi</span>
+            <span id="lokasi-address-display" class="font-semibold text-slate-700 text-xs line-clamp-1">Klik Cari SMAN 9 JENEPONTO</span>
+          </div>
+          <div class="p-3 rounded-2xl bg-white border border-slate-200">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Radius Geofence Aktif</span>
+            <span id="lokasi-radius-display" class="font-extrabold text-emerald-700 text-xs">150 meter</span>
+          </div>
+          <div class="p-3 rounded-2xl bg-white border border-slate-200">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Siswa Terdeteksi GPS</span>
+            <span id="lokasi-tracked-count" class="font-extrabold text-sky-700 text-xs">0 / 0 Catatan</span>
+          </div>
+        </div>
+
+        <!-- Interactive Google Map Container (explicit height required) -->
+        <div class="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shadow-inner">
+          <div id="teacher-lokasi-map" style="height: 400px; width: 100%;"></div>
+          <div id="teacher-map-placeholder" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-50/95 z-10">
+            <div class="text-3xl mb-2">🗺️</div>
+            <h4 class="font-bold text-slate-800 text-sm mb-1" id="teacher-map-placeholder-title">Menyiapkan Peta Lokasi Sekolah...</h4>
+            <p class="text-xs text-slate-500 max-w-md mb-3" id="teacher-map-placeholder-desc">
+              Gunakan tombol <strong>Cari SMAN 9 JENEPONTO</strong> atau <strong>Pakai GPS Saya</strong> untuk menentukan titik koordinat sekolah di Google Maps.
+            </p>
+            <button type="button" onclick="autoDiscoverSchoolPlace()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition cursor-pointer">
+              🔍 Muat &amp; Cari SMAN 9 JENEPONTO
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-600 inline-block"></span> Titik Sekolah</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Siswa Dalam Radius</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> Siswa Luar Radius / PJJ</span>
+          </div>
+          <div id="places-attribution-box" class="text-[11px] text-slate-400"></div>
+        </div>
+
+        <!-- Tracked Check-ins with GPS -->
+        <div class="border border-slate-200 rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">Log Koordinat GPS Kehadiran (<span id="lokasi-log-date">Hari Ini</span>)</span>
+            <span class="text-[11px] text-slate-500">Klik marker pada peta atau buka tautan koordinat</span>
+          </div>
+          <div id="lokasi-student-list" class="divide-y divide-slate-100 text-xs max-h-60 overflow-y-auto">
+            <div class="p-4 text-center text-slate-400">Belum ada data GPS kehadiran untuk mata pelajaran ini.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal: Set Active Session & Late Tolerance -->
+  <div id="modal-session" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-200 shadow-2xl relative">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg font-bold">⚙️</div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Atur Sesi &amp; Keterlambatan</h3>
+            <p class="text-xs text-slate-500">Kontrol jam masuk dan toleransi scanner kelas</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeSessionModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="form-set-session" class="space-y-4 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Mata Pelajaran</label>
+          <input type="text" id="session-modal-course-name" readonly class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 font-bold text-slate-800 outline-none">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Jam Mulai Pelajaran</label>
+            <input type="time" id="session-modal-start-time" value="07:30" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none focus:border-amber-400">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Toleransi Terlambat</label>
+            <div class="relative">
+              <input type="number" id="session-modal-tolerance" value="15" min="0" max="120" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none focus:border-amber-400">
+              <span class="absolute right-3 top-2 text-slate-400 font-bold">Menit</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Lokasi Ruang Kelas</label>
+          <input type="text" id="session-modal-room" value="R. XII-1 - SMAN 9 JENEPONTO" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-medium text-slate-800 outline-none focus:border-amber-400">
+        </div>
+
+        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+          💡 <strong>Aturan Anti-Tipsen:</strong> Siswa yang memindai wajah sebelum batas toleransi akan tercatat <strong>"Hadir"</strong>. Siswa yang memindai setelahnya otomatis diberi label <strong>"Terlambat"</strong>.
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeSessionModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-100 transition">Batal</button>
+          <button type="submit" id="btn-save-session" class="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black transition shadow-sm">
+            Aktifkan Sesi Sekarang
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Upload Teacher Schedule -->
+  <div id="modal-add-schedule" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-200 shadow-2xl relative">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-900 flex items-center justify-center text-lg font-bold">🗓️</div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Tambah Jadwal Mata Pelajaran</h3>
+            <p class="text-xs text-slate-500">Guru dapat mengelola banyak kelas dalam 1 hari</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAddScheduleModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="form-add-schedule" class="space-y-4 text-xs">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kode Mapel</label>
+            <input type="text" id="sched-kode" placeholder="KIM12" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none uppercase">
+          </div>
+          <div class="col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Nama Mata Pelajaran</label>
+            <input type="text" id="sched-nama" placeholder="Kimia Lanjut" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Hari</label>
+            <select id="sched-hari" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none">
+              <option value="Senin">Senin</option>
+              <option value="Selasa">Selasa</option>
+              <option value="Rabu">Rabu</option>
+              <option value="Kamis">Kamis</option>
+              <option value="Jumat">Jumat</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Jam Mulai</label>
+            <input type="time" id="sched-jam-mulai" value="10:00" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Jam Selesai</label>
+            <input type="time" id="sched-jam-selesai" value="11:30" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Ruang Kelas / Lab</label>
+            <input type="text" id="sched-ruang" value="R. XII IPA 1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Bobot JP</label>
+            <input type="number" id="sched-sks" value="2" min="1" max="8" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 outline-none">
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeAddScheduleModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-100 transition">Batal</button>
+          <button type="submit" id="btn-save-sched" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition shadow-sm">
+            Simpan ke Jadwal Saya
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Preview Dokumen Izin / Sakit -->
+  <div id="modal-preview-doc" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 border border-slate-200 shadow-2xl relative">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+        <h3 id="preview-doc-title" class="font-bold text-slate-900 text-sm">Dokumen Bukti Siswa</h3>
+        <button type="button" onclick="closeDocPreview()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div id="preview-doc-content" class="w-full max-h-96 overflow-auto rounded-2xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-center"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Review / Catatan Izin -->
+  <div id="modal-review-action" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-200 shadow-2xl relative">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+        <h3 id="modal-review-heading" class="font-bold text-slate-900 text-sm">Review Pengajuan Izin/Sakit</h3>
+        <button type="button" onclick="closeReviewModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+      <p id="modal-review-desc" class="text-xs text-slate-600 mb-3"></p>
+      <div class="mb-4">
+        <label for="review-catatan-input" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Catatan Guru / Wali Kelas:</label>
+        <textarea id="review-catatan-input" rows="3" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400" placeholder="Tuliskan catatan untuk siswa..."></textarea>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" onclick="closeReviewModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Batal</button>
+        <button type="button" id="btn-submit-review-action" onclick="submitReviewAction()" class="px-4 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm">Simpan Keputusan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi Tutup Sesi -->
+  <div id="modal-confirm-close-session" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 border border-slate-200 shadow-2xl text-center">
+      <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3 text-xl font-bold">⚠️</div>
+      <h3 class="font-extrabold text-slate-900 text-base mb-1">Tutup Sesi Pelajaran?</h3>
+      <p class="text-xs text-slate-500 mb-5">Siswa tidak akan dapat memindai presensi lagi untuk sesi ini di scanner kiosk.</p>
+      <div class="flex items-center justify-center gap-2">
+        <button type="button" onclick="closeConfirmSessionModal()" class="flex-1 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Batal</button>
+        <button type="button" onclick="executeCloseActiveSession()" class="flex-1 px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition shadow-sm">Ya, Tutup Sesi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: View Audit Photo -->
+  <div id="modal-view-audit" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-200 shadow-2xl relative text-center">
+      <button type="button" onclick="closeAuditModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-lg text-lg">✕</button>
+      <div class="inline-flex p-3 rounded-2xl bg-sky-100 text-sky-700 text-2xl mb-3">📸</div>
+      <h3 class="text-base font-extrabold text-slate-900">Bukti Foto Pemindai Saat Absen</h3>
+      <p class="text-xs text-slate-500 mb-4">Foto wajah real-time yang direkam otomatis oleh kamera AI saat siswa melakukan presensi.</p>
+
+      <div class="w-full aspect-[4/3] min-h-[240px] rounded-2xl overflow-hidden bg-slate-900 border-2 border-sky-400 shadow-md relative mb-4">
+        <img id="audit-modal-img" src="" alt="Bukti Foto" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='images/logo-sman9-jeneponto.jpg';">
+        <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-md bg-emerald-500 text-white font-black text-[10px] shadow">✅ VERIFIED AI</span>
+      </div>
+
+      <div class="bg-slate-50 rounded-2xl p-3.5 text-left text-xs space-y-1.5 border border-slate-200 mb-4">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Nama Siswa:</span>
+          <strong id="audit-modal-nama" class="text-slate-900"></strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">NIS:</span>
+          <strong id="audit-modal-nim" class="font-mono text-slate-900"></strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Waktu Presensi:</span>
+          <strong id="audit-modal-waktu" class="text-slate-900"></strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Metode:</span>
+          <strong id="audit-modal-metode" class="text-sky-700">Kamera Pemindai Wajah</strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Keakuratan AI:</span>
+          <strong id="audit-modal-acc" class="text-emerald-600">≥ 98% Cocok</strong>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500 shrink-0">Status Lokasi:</span>
+          <strong id="audit-modal-jarak" class="text-slate-800 text-right">-</strong>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500 shrink-0">Integritas GPS:</span>
+          <strong id="audit-modal-fakegps" class="text-right">-</strong>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500 shrink-0">Koordinat GPS:</span>
+          <span id="audit-modal-lokasi" class="font-mono text-slate-700 text-right">-</span>
+        </div>
+      </div>
+
+      <button type="button" onclick="closeAuditModal()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer">
+        Tutup
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 mt-12">
+    <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
+      <span>Sistem Presensi Anti-Tipsen • SMAN 9 JENEPONTO</span>
+      <span class="text-slate-400">Verifikasi Biometrik Wajah &amp; Geofence Sekolah</span>
+    </div>
+  </footer>
+
+  <script>
+    let currentDosen = {
+      id: 'guru-sman',
+      nama: 'Budi Santoso, S.Pd.',
+      email: 'guru@sman.sch.id',
+      departemen: 'SMAN 9 JENEPONTO',
+      assigned_matkul: ['FIS12', 'MAT12', 'INF12']
+    };
+
+    let lecturerSchedules = [];
+    let allMahasiswa = [];
+    let currentCourseKehadiran = [];
+    let currentLeaveRequests = [];
+    let activeSession = null;
+    let isClassDaringMode = false;
+
+    function getLocalDateStr() {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    }
+
+    let currentFilterCourse = 'FIS12';
+    let currentFilterDate = getLocalDateStr();
+    let currentSearchQuery = '';
+    let currentTab = 'kehadiran';
+
+    async function apiJson(endpoint, options = {}, query = '') {
+      try {
+        if (window.supabaseService && typeof window.supabaseService.apiFetch === 'function') {
+          const res = await window.supabaseService.apiFetch(endpoint, options, query);
+          if (res && res.ok) return await res.json();
+        } else {
+          const cleanEp = String(endpoint || '').replace(/^\/+/, '');
+          const q = query ? (query.startsWith('?') ? query.slice(1) : query) : '';
+          const h = (window.location && window.location.hostname) ? window.location.hostname : '';
+          const isLocalOrRunApp = h === 'localhost' || h === '127.0.0.1' || h.endsWith('.run.app');
+          const urls = isLocalOrRunApp
+            ? [`/api/${cleanEp}${q ? '?' + q : ''}`, `api.php?endpoint=${cleanEp}${q ? '&' + q : ''}`]
+            : [`api.php?endpoint=${cleanEp}${q ? '&' + q : ''}`, `api/${cleanEp}${q ? '?' + q : ''}`];
+          for (const url of urls) {
+            try {
+              const res = await fetch(url, { cache: 'no-store', ...options });
+              const ct = res.headers.get('content-type') || '';
+              if (res.ok && ct.includes('application/json')) return await res.json();
+            } catch (innerErr) {}
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('filter-date').value = currentFilterDate;
+
+      const rawSession = localStorage.getItem('ui_sso_session');
+      let isAuthorizedGuru = false;
+      if (rawSession) {
+        try {
+          const sess = JSON.parse(rawSession);
+          if ((sess.role === 'guru' || sess.role === 'dosen') && sess.user) {
+            currentDosen = sess.user;
+            isAuthorizedGuru = true;
+          }
+        } catch (e) {}
+      }
+
+      if (!isAuthorizedGuru) {
+        window.location.href = 'sso.html?role=guru&redirect=dashboard.html';
+        return;
+      }
+
+      document.getElementById('dosen-header-name').textContent = currentDosen.nama;
+
+      // Single parallel batch for instant dashboard load
+      await Promise.all([
+        loadLecturerSchedules(),
+        loadMasterMahasiswa(),
+        loadActiveSessionAndDaring(),
+        loadDashboardData(false)
+      ]);
+
+      document.getElementById('select-dashboard-course').addEventListener('change', async (e) => {
+        currentFilterCourse = e.target.value;
+        updateKioskLinks();
+        renderScheduleChips();
+        await Promise.all([
+          loadActiveSessionAndDaring(),
+          loadDashboardData(false)
+        ]);
+      });
+
+      document.getElementById('filter-date').addEventListener('change', (e) => {
+        currentFilterDate = e.target.value;
+        loadDashboardData(false);
+      });
+
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        currentSearchQuery = e.target.value;
+        renderActiveView();
+      });
+    });
+
+    function updateKioskLinks() {
+      const targetHref = `absen.html?kode=${encodeURIComponent(currentFilterCourse)}`;
+      const btn1 = document.getElementById('btn-open-kiosk');
+      const btn2 = document.getElementById('btn-open-kiosk-header');
+      if (btn1) btn1.href = targetHref;
+      if (btn2) btn2.href = targetHref;
+    }
+
+    function renderScheduleChips() {
+      const chips = document.getElementById('dosen-schedule-chips');
+      if (!chips) return;
+      chips.innerHTML = lecturerSchedules.map(s => {
+        const isActive = s.kode_matkul === currentFilterCourse;
+        return `
+          <button
+            type="button"
+            onclick="selectScheduleCourse('${s.kode_matkul}')"
+            class="px-2.5 py-1 rounded-lg border font-bold text-[11px] transition cursor-pointer ${isActive ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-2xs' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'}"
+          >
+            ${s.kode_matkul}: ${s.jam_mulai || '07:30'} - ${s.jam_selesai || '09:00'} (${s.ruang || 'Kelas'})
+          </button>
+        `;
+      }).join('');
+    }
+
+    async function loadLecturerSchedules() {
+      const data = await apiJson('dosen/jadwal', {}, `dosen_id=${encodeURIComponent(currentDosen.id || 'guru-sman')}`);
+
+      if (data && Array.isArray(data.jadwal) && data.jadwal.length > 0) {
+        lecturerSchedules = data.jadwal;
+      } else {
+        lecturerSchedules = [
+          {
+            id: 'sched-fis-12',
+            dosen_id: 'guru-sman',
+            kode_matkul: 'FIS12',
+            nama_matkul: 'Fisika',
+            kelas: 'XII IPA 1',
+            hari: 'Kamis',
+            jam_mulai: '07:30',
+            jam_selesai: '09:00',
+            ruang: 'R. XII-1',
+            sks: 2
+          },
+          {
+            id: 'sched-mat-12',
+            dosen_id: 'guru-sman',
+            kode_matkul: 'MAT12',
+            nama_matkul: 'Matematika Wajib',
+            kelas: 'XII IPA 1',
+            hari: 'Senin',
+            jam_mulai: '07:30',
+            jam_selesai: '09:45',
+            ruang: 'R. XII-1',
+            sks: 3
+          },
+          {
+            id: 'sched-inf-12',
+            dosen_id: 'guru-sman',
+            kode_matkul: 'INF12',
+            nama_matkul: 'Informatika',
+            kelas: 'XII IPA 2',
+            hari: 'Rabu',
+            jam_mulai: '10:00',
+            jam_selesai: '11:30',
+            ruang: 'Lab Komputer',
+            sks: 2
+          }
+        ];
+      }
+
+      const select = document.getElementById('select-dashboard-course');
+      select.innerHTML = lecturerSchedules.map(s => `
+        <option value="${s.kode_matkul}">
+          [${s.kode_matkul}] ${s.nama_matkul}${s.kelas ? ' - ' + s.kelas : ''} (${s.hari}, ${s.jam_mulai} - ${s.jam_selesai} WIB | ${s.ruang})
+        </option>
+      `).join('');
+
+      const exists = lecturerSchedules.some(s => s.kode_matkul === currentFilterCourse);
+      if (!exists && lecturerSchedules.length > 0) {
+        currentFilterCourse = lecturerSchedules[0].kode_matkul;
+      }
+      select.value = currentFilterCourse;
+      updateKioskLinks();
+
+      renderScheduleChips();
+      document.getElementById('tab-sched-count').textContent = lecturerSchedules.length;
+      renderScheduleGrid();
+    }
+
+    async function selectScheduleCourse(kode) {
+      currentFilterCourse = kode;
+      const select = document.getElementById('select-dashboard-course');
+      if (select) select.value = kode;
+      updateKioskLinks();
+      renderScheduleChips();
+      renderScheduleGrid();
+      await Promise.all([
+        loadActiveSessionAndDaring(),
+        loadDashboardData(false)
+      ]);
+    }
+
+    async function loadMasterMahasiswa() {
+      if (window.supabaseService) {
+        try {
+          const list = await window.supabaseService.getAllMahasiswa();
+          if (Array.isArray(list) && list.length > 0) {
+            allMahasiswa = list;
+            return;
+          }
+        } catch (e) {}
+      }
+      const data = await apiJson('mahasiswa');
+      if (Array.isArray(data)) {
+        allMahasiswa = data;
+      } else {
+        try {
+          const raw = localStorage.getItem('smart_absensi_local_mahasiswa');
+          allMahasiswa = raw ? JSON.parse(raw) : [];
+        } catch (e) {
+          allMahasiswa = [];
+        }
+      }
+    }
+
+    // Combined session & daring check in 1 single API round-trip
+    async function loadActiveSessionAndDaring() {
+      const data = await apiJson('sesi/aktif', {}, `kode_matkul=${encodeURIComponent(currentFilterCourse)}&_t=${Date.now()}`);
+      const courseMeta = lecturerSchedules.find(s => s.kode_matkul === currentFilterCourse);
+
+      if (data && data.activeSession) {
+        activeSession = data.activeSession;
+      } else {
+        activeSession = {
+          kode_matkul: currentFilterCourse,
+          nama_matkul: courseMeta ? courseMeta.nama_matkul : currentFilterCourse,
+          dosen_id: 'guru-sman',
+          dosen_nama: currentDosen.nama || 'Budi Santoso, S.Pd.',
+          status: 'aktif',
+          mode: 'luring',
+          tanggal: getLocalDateStr(),
+          jam_mulai: courseMeta ? courseMeta.jam_mulai : '07:30',
+          toleransi_menit: 15,
+          ruang: courseMeta ? courseMeta.ruang : 'R. XII-1'
+        };
+      }
+
+      const banner = document.getElementById('active-session-banner');
+      if (activeSession && activeSession.status === 'aktif') {
+        banner.classList.remove('hidden');
+        document.getElementById('banner-course-name').textContent = `[${activeSession.kode_matkul}] ${activeSession.nama_matkul}`;
+        document.getElementById('banner-start-time').textContent = activeSession.jam_mulai || '07:30';
+        document.getElementById('banner-tolerance').textContent = `${activeSession.toleransi_menit || 15} Menit`;
+
+        const parts = (activeSession.jam_mulai || '07:30').split(':').map(Number);
+        const totalMins = (parts[0] || 7) * 60 + (parts[1] || 30) + (activeSession.toleransi_menit || 15);
+        const cutoffH = String(Math.floor(totalMins / 60)).padStart(2, '0');
+        const cutoffM = String(totalMins % 60).padStart(2, '0');
+        document.getElementById('banner-cutoff-time').textContent = `${cutoffH}:${cutoffM}`;
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      isClassDaringMode = Boolean(activeSession && activeSession.status === 'aktif' && activeSession.mode === 'daring');
+      localStorage.setItem('active_class_mode', isClassDaringMode ? 'daring' : 'luring');
+      updateDaringModeUI();
+    }
+
+    async function loadDashboardData(manualToast = false) {
+      const fetchAttendance = async () => {
+        if (window.supabaseService) {
+          try {
+            const list = await window.supabaseService.getKehadiranByDate(currentFilterDate, currentFilterCourse);
+            if (Array.isArray(list)) return list;
+          } catch (e) {}
+        }
+        const fetched = await apiJson('kehadiran', {}, `kode_matkul=${encodeURIComponent(currentFilterCourse)}&tanggal=${encodeURIComponent(currentFilterDate)}`);
+        return Array.isArray(fetched) ? fetched : [];
+      };
+
+      const fetchIzin = async () => {
+        if (window.supabaseService) {
+          try {
+            const list = await window.supabaseService.getPengajuanIzin(currentFilterCourse);
+            if (Array.isArray(list)) return list;
+          } catch (e) {}
+        }
+        const fetched = await apiJson('izin', {}, `kode_matkul=${encodeURIComponent(currentFilterCourse)}`);
+        return Array.isArray(fetched) ? fetched : [];
+      };
+
+      const [dataAtt, dataIzinRaw] = await Promise.all([fetchAttendance(), fetchIzin()]);
+      currentCourseKehadiran = dataAtt || [];
+      const dataIzin = Array.isArray(dataIzinRaw) ? [...dataIzinRaw] : [];
+
+      try {
+        const localRaw = localStorage.getItem('smart_absensi_local_izin');
+        if (localRaw) {
+          const localList = JSON.parse(localRaw);
+          if (Array.isArray(localList)) {
+            const existingIds = new Set(dataIzin.map(i => i.id));
+            localList.forEach(item => {
+              const itemKode = String(item.kode_matkul || 'FIS12').toUpperCase();
+              if (!existingIds.has(item.id) && itemKode === String(currentFilterCourse).toUpperCase()) {
+                dataIzin.push({
+                  ...item,
+                  nama_mahasiswa: item.nama_mahasiswa || item.nama,
+                  nama: item.nama || item.nama_mahasiswa
+                });
+              }
+            });
+          }
+        }
+      } catch (e) {}
+
+      currentLeaveRequests = dataIzin.map(item => ({
+        ...item,
+        kode_matkul: item.kode_matkul || currentFilterCourse,
+        nama_mahasiswa: item.nama_mahasiswa || item.nama || 'Siswa SMA',
+        nama: item.nama || item.nama_mahasiswa || 'Siswa SMA'
+      }));
+
+      updateMetrics();
+      renderActiveView();
+      if (manualToast) {
+        showToast('Data kehadiran & izin diperbarui.', 'info');
+      }
+    }
+
+    function updateMetrics() {
+      const hadirCount = currentCourseKehadiran.filter(k => k.status === 'Hadir').length;
+      const terlambatCount = currentCourseKehadiran.filter(k => k.status === 'Terlambat').length;
+      const izinCount = currentCourseKehadiran.filter(k => k.status === 'Izin' || k.status === 'Sakit').length;
+
+      const attendedNims = new Set(currentCourseKehadiran.map(k => String(k.nis || k.nim).trim().toUpperCase()));
+      const alphaCount = Math.max(0, allMahasiswa.length - attendedNims.size);
+
+      document.getElementById('metric-hadir').textContent = hadirCount;
+      document.getElementById('metric-terlambat').textContent = terlambatCount;
+      document.getElementById('metric-izin').textContent = izinCount;
+      document.getElementById('metric-belum-hadir').textContent = alphaCount;
+
+      document.getElementById('tab-hadir-count').textContent = currentCourseKehadiran.length;
+      document.getElementById('tab-alpha-count').textContent = alphaCount;
+      document.getElementById('tab-izin-count').textContent = currentLeaveRequests.filter(r => r.status === 'pending').length;
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      const tabs = ['kehadiran', 'alpha', 'izin', 'jadwal', 'lokasi'];
+      tabs.forEach(t => {
+        const viewEl = document.getElementById(`view-${t}`);
+        if (viewEl) viewEl.classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}-btn`);
+        if (!btn) return;
+        if (t === tab) {
+          btn.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 shadow-xs transition flex items-center gap-1.5 cursor-pointer';
+        } else if (t === 'lokasi') {
+          btn.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition flex items-center gap-1.5 cursor-pointer';
+        } else {
+          btn.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition flex items-center gap-1.5 cursor-pointer';
+        }
+      });
+
+      const activeViewEl = document.getElementById(`view-${tab}`);
+      if (activeViewEl) activeViewEl.classList.remove('hidden');
+      renderActiveView();
+    }
+
+    function renderActiveView() {
+      if (currentTab === 'kehadiran') renderKehadiranTable();
+      else if (currentTab === 'alpha') renderAlphaTable();
+      else if (currentTab === 'izin') renderIzinTable();
+      else if (currentTab === 'jadwal') renderScheduleGrid();
+      else if (currentTab === 'lokasi') renderLokasiView();
+    }
+
+    function renderKehadiranTable() {
+      const q = currentSearchQuery.toLowerCase();
+      const filtered = currentCourseKehadiran.filter(item =>
+        (item.nama || '').toLowerCase().includes(q) || (item.nis || item.nim || '').toLowerCase().includes(q)
+      );
+
+      const tbody = document.getElementById('table-kehadiran-body');
+      const empty = document.getElementById('kehadiran-empty-state');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = filtered.map((row, idx) => {
+        let badge = 'bg-emerald-100 text-emerald-800';
+        if (row.status === 'Terlambat') badge = 'bg-amber-100 text-amber-800';
+        else if (row.status === 'Izin' || row.status === 'Sakit') badge = 'bg-blue-100 text-blue-800';
+
+        const nisVal = row.nis || row.nim;
+        const proofPhoto = row.foto_audit || row.photo_url || '';
+        const stuMatch = allMahasiswa.find(s => String(s.nis || s.nim || '').trim().toUpperCase() === String(nisVal || '').trim().toUpperCase());
+        const fallbackAvatar = (stuMatch && stuMatch.photo_url) ? stuMatch.photo_url : 'images/logo-sman9-jeneponto.jpg';
+        const displayImg = proofPhoto || fallbackAvatar;
+        const safeId = String(row.id ?? '').replace(/'/g, "\\'");
+        const safeNis = String(nisVal || '').replace(/'/g, "\\'");
+        const safeWaktu = String(row.waktu || '').replace(/'/g, "\\'");
+        const auditClick = `showAuditModal('${safeId}', '${safeNis}', '${safeWaktu}')`;
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 text-center font-medium text-slate-400">${idx + 1}</td>
+            <td class="py-3 px-4">
+              <div class="w-12 h-12 rounded-xl overflow-hidden border ${proofPhoto ? 'border-sky-300 ring-2 ring-sky-100' : 'border-slate-200'} bg-slate-100 shadow-sm relative cursor-pointer hover:scale-105 transition" onclick="${auditClick}" title="${proofPhoto ? 'Klik untuk memperbesar foto saat absen' : 'Lihat detail audit presensi'}">
+                <img src="${displayImg}" alt="Foto Bukti" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='images/logo-sman9-jeneponto.jpg'">
+                ${proofPhoto ? '<span class="absolute bottom-0 right-0 bg-sky-600 text-white text-[8px] px-1 rounded-tl font-bold">📸</span>' : ''}
+              </div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="font-bold text-slate-900 block">${row.nama}</span>
+              <span class="text-[11px] text-slate-400">${row.nama_matkul || currentFilterCourse}</span>
+            </td>
+            <td class="py-3 px-4 font-mono font-semibold text-slate-700">${nisVal}</td>
+            <td class="py-3 px-4">
+              <span class="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded">${row.waktu} WIB</span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badge}">
+                ${row.status || 'Hadir'}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-slate-600">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="${row.metode && row.metode.includes('Daring') ? 'text-sky-700 font-bold' : ''}">
+                  ${row.metode || 'Biometrik Wajah'}
+                </span>
+                ${proofPhoto ? `
+                  <button type="button" onclick="${auditClick}" class="px-2 py-0.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-bold flex items-center gap-1 border border-sky-300 transition cursor-pointer">
+                    <span>📸</span> Foto Audit
+                  </button>
+                ` : ''}
+                ${row.lokasi_lat != null && row.lokasi_lng != null ? `
+                  <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(row.lokasi_lat + ',' + row.lokasi_lng)}" target="_blank" rel="noopener noreferrer"
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1 ${
+                      row.indikasi_fake_gps
+                        ? 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'
+                        : ((row.status_lokasi || '').includes('Dalam Area')
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100')
+                    }" title="Buka koordinat di Google Maps">
+                    <span>${row.indikasi_fake_gps ? '🚨' : '📍'}</span> ${row.lokasi_label || (row.jarak_meter != null ? row.jarak_meter + ' m' : 'GPS Aktif')}
+                  </a>
+                ` : ''}
+                ${row.indikasi_fake_gps ? `
+                  <span class="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-extrabold" title="${Array.isArray(row.gps_flags) ? row.gps_flags.join(' | ') : 'Terindikasi Fake GPS'}">
+                    🚨 Curiga Fake GPS
+                  </span>
+                ` : ''}
+              </div>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <span class="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200 font-medium">
+                <span>🛡️</span> Terverifikasi
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAlphaTable() {
+      const q = currentSearchQuery.toLowerCase();
+      const attendedNims = new Set(currentCourseKehadiran.map(k => String(k.nis || k.nim).trim().toUpperCase()));
+      const absentStudents = allMahasiswa.filter(s => {
+        const nisVal = String(s.nis || s.nim || '').trim();
+        return !attendedNims.has(nisVal.toUpperCase()) &&
+          ((s.nama || '').toLowerCase().includes(q) || nisVal.toLowerCase().includes(q));
+      });
+
+      const tbody = document.getElementById('table-alpha-body');
+      const empty = document.getElementById('alpha-empty-state');
+
+      if (absentStudents.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = absentStudents.map((s, idx) => {
+        const nisVal = s.nis || s.nim;
+        return `
+          <tr class="hover:bg-rose-50/30 transition">
+            <td class="py-3 px-4 text-center font-medium text-slate-400">${idx + 1}</td>
+            <td class="py-3 px-4">
+              <div class="w-9 h-9 rounded-full overflow-hidden border border-slate-200 bg-slate-100">
+                <img src="${s.photo_url || 'images/logo-sman9-jeneponto.jpg'}" alt="Foto" class="w-full h-full object-cover" onerror="this.src='images/logo-sman9-jeneponto.jpg'">
+              </div>
+            </td>
+            <td class="py-3 px-4 font-bold text-slate-900">${s.nama}</td>
+            <td class="py-3 px-4 font-mono font-bold text-slate-800">${nisVal}</td>
+            <td class="py-3 px-4 text-slate-600">${s.jurusan || s.prodi || 'XII IPA 1'}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
+                ⚠️ Belum Masuk (Alpha)
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button type="button" onclick="manualMark('${nisVal}', '${(s.nama || '').replace(/'/g, "\\'")}', 'Izin')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition cursor-pointer">
+                Tandai Izin
+              </button>
+              <button type="button" onclick="manualMark('${nisVal}', '${(s.nama || '').replace(/'/g, "\\'")}', 'Sakit')" class="ml-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold transition cursor-pointer">
+                Tandai Sakit
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function manualMark(nis, nama, status) {
+      const courseMeta = lecturerSchedules.find(s => s.kode_matkul === currentFilterCourse);
+      try {
+        const res = await window.supabaseService.apiFetch('kehadiran', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            manual: true,
+            nim: nis,
+            nis,
+            nama,
+            kode_matkul: currentFilterCourse,
+            nama_matkul: courseMeta ? courseMeta.nama_matkul : currentFilterCourse,
+            tanggal: currentFilterDate,
+            waktu: new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false }),
+            status,
+            metode: `Manual Guru (${status})`,
+            confidence: 100
+          })
+        });
+
+        if (!res || !res.ok) throw new Error('Gagal mencatat presensi');
+        await loadDashboardData(false);
+        showToast(`Status kehadiran ${nama} berhasil diubah ke ${status}.`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function renderIzinTable() {
+      const q = currentSearchQuery.toLowerCase();
+      const filtered = currentLeaveRequests.filter(item => {
+        const name = (item.nama_mahasiswa || item.nama || '').toLowerCase();
+        const nis = (item.nis || item.nim || '').toLowerCase();
+        return name.includes(q) || nis.includes(q);
+      });
+
+      const tbody = document.getElementById('table-izin-body');
+      const empty = document.getElementById('izin-empty-state');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = filtered.map((req, idx) => {
+        const studentName = req.nama_mahasiswa || req.nama || 'Siswa SMA';
+        const nisVal = req.nis || req.nim;
+        let statusBadge = '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Menunggu Review</span>';
+        if (req.status === 'approved') statusBadge = '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">✅ Disetujui</span>';
+        if (req.status === 'rejected') statusBadge = '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">❌ Ditolak</span>';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 text-center font-medium text-slate-400">${idx + 1}</td>
+            <td class="py-3 px-4">
+              <span class="font-bold text-slate-900 block">${studentName}</span>
+              <span class="text-[11px] font-mono text-slate-500">NIS: ${nisVal}</span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="font-bold text-slate-800">${req.kode_matkul || 'FIS12'}</span>
+              <div class="text-[11px] text-slate-500">${req.tanggal}</div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="font-bold ${req.jenis === 'Sakit' ? 'text-purple-700' : 'text-blue-700'}">[${req.jenis}]</span>
+              <p class="text-[11px] text-slate-600 mt-0.5">${req.alasan || '-'}</p>
+            </td>
+            <td class="py-3 px-4">
+              <button
+                type="button"
+                onclick="previewDocument('${req.id}', '${(req.file_name || 'Surat_Izin.pdf').replace(/'/g, "\\'")}', '${encodeURIComponent(req.file_url || '')}')"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center gap-1 border border-slate-300 cursor-pointer"
+              >
+                <span>📎</span> Lihat Dokumen
+              </button>
+            </td>
+            <td class="py-3 px-4">${statusBadge}</td>
+            <td class="py-3 px-4 text-right space-x-1">
+              ${req.status === 'pending' ? `
+                <button type="button" onclick="reviewLeave('${req.id}', 'approve')" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-2xs cursor-pointer">
+                  ✅ Izinkan
+                </button>
+                <button type="button" onclick="reviewLeave('${req.id}', 'reject')" class="px-3 py-1 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px] transition cursor-pointer">
+                  ❌ Tolak
+                </button>
+              ` : `
+                <span class="text-[11px] text-slate-400 italic">Telah Diproses</span>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const bgColors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl font-bold text-xs flex items-center gap-2 transform transition-all duration-300 opacity-0 translate-y-2 ${bgColors[type] || bgColors.info}`;
+      toast.innerHTML = `<span>${icons[type] || 'ℹ️'}</span> <span>${message}</span>`;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 350);
+      }, 3500);
+    }
+
+    let pendingReview = { id: '', action: '' };
+
+    function reviewLeave(id, action) {
+      pendingReview = { id, action };
+      const req = currentLeaveRequests.find(r => r.id === id);
+      const studentName = req ? req.nama_mahasiswa : 'Siswa';
+      const courseName = req ? req.kode_matkul : '';
+
+      const heading = document.getElementById('modal-review-heading');
+      const desc = document.getElementById('modal-review-desc');
+      const btn = document.getElementById('btn-submit-review-action');
+      const textarea = document.getElementById('review-catatan-input');
+
+      if (action === 'approve') {
+        heading.textContent = 'Setujui Pengajuan Izin/Sakit';
+        desc.innerHTML = `Anda akan menyetujui surat dari <strong>${studentName}</strong> untuk <strong>${courseName}</strong>. Presensi siswa otomatis tercatat sebagai <strong>${req?.jenis || 'Izin'}</strong>.`;
+        textarea.value = 'Surat keterangan orang tua/dokter valid dan disetujui.';
+        btn.textContent = '✅ Setujui & Update Presensi';
+        btn.className = 'px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm cursor-pointer';
+      } else {
+        heading.textContent = 'Tolak Pengajuan Izin';
+        desc.innerHTML = `Anda akan menolak surat dari <strong>${studentName}</strong> untuk <strong>${courseName}</strong>.`;
+        textarea.value = 'Dokumen/alasan belum memenuhi syarat tata tertib sekolah.';
+        btn.textContent = '❌ Tolak Pengajuan';
+        btn.className = 'px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition shadow-sm cursor-pointer';
+      }
+
+      document.getElementById('modal-review-action').classList.remove('hidden');
+    }
+
+    function closeReviewModal() {
+      document.getElementById('modal-review-action').classList.add('hidden');
+      pendingReview = { id: '', action: '' };
+    }
+
+    async function submitReviewAction() {
+      if (!pendingReview.id) return;
+      const note = document.getElementById('review-catatan-input').value.trim();
+
+      try {
+        const tasks = [
+          window.supabaseService.apiFetch('izin/review', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: pendingReview.id,
+              action: pendingReview.action,
+              catatan_dosen: note
+            })
+          })
+        ];
+        if (window.supabaseService && window.supabaseService.isConfigured) {
+          tasks.push(window.supabaseService.updatePengajuanIzinStatus(pendingReview.id, pendingReview.action, note));
+        }
+        await Promise.all(tasks);
+
+        try {
+          const localRaw = localStorage.getItem('smart_absensi_local_izin');
+          if (localRaw) {
+            const list = JSON.parse(localRaw);
+            const found = list.find(i => i.id === pendingReview.id);
+            if (found) {
+              found.status = pendingReview.action === 'approve' ? 'approved' : 'rejected';
+              found.catatan_dosen = note;
+              localStorage.setItem('smart_absensi_local_izin', JSON.stringify(list));
+            }
+          }
+        } catch (e) {}
+
+        showToast('Persetujuan izin berhasil diperbarui!', 'success');
+        closeReviewModal();
+        await loadDashboardData(false);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function previewDocument(id, name, encodedUrl) {
+      const url = decodeURIComponent(encodedUrl || '');
+      document.getElementById('preview-doc-title').textContent = name || 'Surat Izin Siswa';
+      const container = document.getElementById('preview-doc-content');
+
+      if (url.includes('<svg')) {
+        const svgStart = url.indexOf('<svg');
+        container.innerHTML = `<div class="w-full flex justify-center p-2">${url.substring(svgStart)}</div>`;
+      } else if (url.startsWith('data:image')) {
+        container.innerHTML = `<img src="${url}" alt="Dokumen" class="max-w-full max-h-80 rounded-xl shadow-xs object-contain">`;
+      } else {
+        container.innerHTML = `
+          <div class="text-center p-6">
+            <span class="text-4xl block mb-2">📄</span>
+            <span class="font-bold text-slate-800 text-xs">${name}</span>
+            <p class="text-[11px] text-slate-500 mt-1">Dokumen terlampir tersimpan aman oleh sistem sekolah.</p>
+          </div>
+        `;
+      }
+
+      document.getElementById('modal-preview-doc').classList.remove('hidden');
+    }
+
+    function closeDocPreview() {
+      document.getElementById('modal-preview-doc').classList.add('hidden');
+    }
+
+    function renderScheduleGrid() {
+      const grid = document.getElementById('schedule-cards-grid');
+      if (lecturerSchedules.length === 0) {
+        grid.innerHTML = '<div class="text-slate-400 text-xs">Belum ada jadwal tersimpan.</div>';
+        return;
+      }
+
+      grid.innerHTML = lecturerSchedules.map(s => `
+        <div class="bg-slate-50 rounded-2xl p-5 border ${s.kode_matkul === currentFilterCourse ? 'border-amber-400 bg-amber-50/20' : 'border-slate-200'} flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2.5 py-0.5 rounded-md bg-slate-900 text-white font-bold text-xs uppercase">${s.kode_matkul}</span>
+              <span class="text-xs font-bold text-slate-500">${s.sks || 2} JP ${s.kelas ? '• ' + s.kelas : ''}</span>
+            </div>
+            <h4 class="font-extrabold text-slate-900 text-sm mb-1">${s.nama_matkul}</h4>
+            <p class="text-xs text-slate-500 flex items-center gap-2 mb-4">
+              <span>🕒 ${s.hari}, ${s.jam_mulai} - ${s.jam_selesai} WIB</span>
+              <span>•</span>
+              <span>📍 ${s.ruang}</span>
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 pt-3 border-t border-slate-200/60">
+            <button
+              type="button"
+              onclick="selectScheduleCourse('${s.kode_matkul}')"
+              class="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:border-amber-400 font-bold text-xs text-slate-800 transition cursor-pointer"
+            >
+              Pilih Pelajaran Ini
+            </button>
+            <button
+              type="button"
+              onclick="launchSessionForCourse('${s.kode_matkul}', '${(s.nama_matkul || '').replace(/'/g, "\\'")}', '${s.jam_mulai}', '${(s.ruang || '').replace(/'/g, "\\'")}')"
+              class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 font-black text-xs text-slate-950 transition shadow-2xs cursor-pointer"
+            >
+              🚀 Aktifkan Sesi Presensi
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function launchSessionForCourse(kode, nama, jam, ruang) {
+      currentFilterCourse = kode;
+      document.getElementById('session-modal-course-name').value = `[${kode}] ${nama}`;
+      document.getElementById('session-modal-start-time').value = jam || '07:30';
+      document.getElementById('session-modal-room').value = ruang || 'R. XII-1';
+      openSessionModal();
+    }
+
+    function openSessionModal() {
+      const match = lecturerSchedules.find(s => s.kode_matkul === currentFilterCourse);
+      document.getElementById('session-modal-course-name').value = match ? `[${match.kode_matkul}] ${match.nama_matkul}` : currentFilterCourse;
+      document.getElementById('modal-session').classList.remove('hidden');
+    }
+
+    function closeSessionModal() {
+      document.getElementById('modal-session').classList.add('hidden');
+    }
+
+    document.getElementById('form-set-session').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const jam_mulai = document.getElementById('session-modal-start-time').value;
+      const toleransi_menit = Number(document.getElementById('session-modal-tolerance').value);
+      const ruang = document.getElementById('session-modal-room').value;
+      const match = lecturerSchedules.find(s => s.kode_matkul === currentFilterCourse);
+
+      const sessionPayload = {
+        kode_matkul: currentFilterCourse,
+        nama_matkul: match ? match.nama_matkul : currentFilterCourse,
+        kelas: match ? (match.kelas || 'XII IPA 1') : 'XII IPA 1',
+        dosen_id: currentDosen.id || 'guru-sman',
+        dosen_nama: currentDosen.nama || 'Budi Santoso, S.Pd.',
+        jam_mulai,
+        toleransi_menit,
+        ruang
+      };
+
+      try {
+        const res = await window.supabaseService.apiFetch('sesi/mulai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(sessionPayload)
+        });
+        const json = res ? await res.json() : {};
+        if (!res || !res.ok) throw new Error(json.error || 'Gagal memulai sesi.');
+
+        showToast(`Sesi presensi ${currentFilterCourse} aktif (toleransi: ${toleransi_menit} mnt).`, 'success');
+        closeSessionModal();
+        await loadActiveSessionAndDaring();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    function closeActiveSession() {
+      document.getElementById('modal-confirm-close-session').classList.remove('hidden');
+    }
+
+    function closeConfirmSessionModal() {
+      document.getElementById('modal-confirm-close-session').classList.add('hidden');
+    }
+
+    async function executeCloseActiveSession() {
+      closeConfirmSessionModal();
+      try {
+        await window.supabaseService.apiFetch('sesi/tutup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kode_matkul: currentFilterCourse })
+        });
+        isClassDaringMode = false;
+        localStorage.setItem('active_class_mode', 'luring');
+        updateDaringModeUI();
+        await loadActiveSessionAndDaring();
+        showToast('Sesi presensi telah ditutup.', 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openAddScheduleModal() {
+      document.getElementById('modal-add-schedule').classList.remove('hidden');
+    }
+
+    function closeAddScheduleModal() {
+      document.getElementById('modal-add-schedule').classList.add('hidden');
+    }
+
+    document.getElementById('form-add-schedule').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const kode_matkul = document.getElementById('sched-kode').value.trim().toUpperCase();
+      const nama_matkul = document.getElementById('sched-nama').value.trim();
+      const hari = document.getElementById('sched-hari').value;
+      const jam_mulai = document.getElementById('sched-jam-mulai').value;
+      const jam_selesai = document.getElementById('sched-jam-selesai').value;
+      const ruang = document.getElementById('sched-ruang').value.trim();
+      const sks = document.getElementById('sched-sks').value;
+
+      const schedPayload = {
+        dosen_id: currentDosen.id || 'guru-sman',
+        kode_matkul,
+        nama_matkul,
+        hari,
+        jam_mulai,
+        jam_selesai,
+        ruang,
+        sks
+      };
+
+      try {
+        const res = await window.supabaseService.apiFetch('dosen/jadwal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(schedPayload)
+        });
+        const json = res ? await res.json() : {};
+        if (!res || !res.ok) throw new Error(json.error || 'Gagal menambah jadwal.');
+
+        currentFilterCourse = kode_matkul;
+        showToast(`Jadwal ${nama_matkul} (${kode_matkul}) berhasil ditambahkan.`, 'success');
+        closeAddScheduleModal();
+        await loadLecturerSchedules();
+        await Promise.all([loadActiveSessionAndDaring(), loadDashboardData(false)]);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    function exportToExcel() {
+      if (currentCourseKehadiran.length === 0) {
+        showToast('Tidak ada data kehadiran untuk diexport.', 'info');
+        return;
+      }
+
+      const rows = currentCourseKehadiran.map((k, idx) => ({
+        No: idx + 1,
+        NIS: k.nis || k.nim,
+        Nama_Siswa: k.nama,
+        Kode_Mapel: k.kode_matkul,
+        Mata_Pelajaran: k.nama_matkul || 'Fisika',
+        Tanggal: k.tanggal,
+        Waktu: k.waktu,
+        Status: k.status,
+        Status_Lokasi: k.status_lokasi || '-',
+        Jarak_Lokasi: k.lokasi_label || (k.jarak_meter != null ? `${k.jarak_meter} m` : '-'),
+        Koordinat_GPS: (k.lokasi_lat != null && k.lokasi_lng != null) ? `${k.lokasi_lat}, ${k.lokasi_lng}` : '-',
+        Metode: k.metode,
+        Akurasi_Wajah: k.confidence ? `${k.confidence}%` : '100%'
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Presensi SMA');
+      XLSX.writeFile(wb, `Presensi_SMA_${currentFilterCourse}_${currentFilterDate}.xlsx`);
+    }
+
+    function updateDaringModeUI() {
+      const btn = document.getElementById('btn-toggle-daring');
+      const label = document.getElementById('label-mode-daring');
+      const icon = document.getElementById('icon-mode-daring');
+      const desc = document.getElementById('banner-session-desc');
+      if (isClassDaringMode) {
+        if (btn) btn.className = 'px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] transition flex items-center gap-1.5 shadow-xs border border-amber-300 animate-pulse cursor-pointer';
+        if (label) label.textContent = 'Mode Daring: AKTIF (Klik u/ Luring)';
+        if (icon) icon.textContent = '🔴';
+        if (desc) desc.innerHTML = '🔴 <strong>Mode PJJ / Daring Aktif:</strong> Siswa dapat presensi mandiri lewat kamera depan HP/laptop di portal siswa.';
+      } else {
+        if (btn) btn.className = 'px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white font-bold text-[11px] transition flex items-center gap-1.5 shadow-xs border border-sky-400/40 cursor-pointer';
+        if (label) label.textContent = 'Aktifkan Mode Daring';
+        if (icon) icon.textContent = '🌐';
+        if (desc) desc.innerHTML = '';
+      }
+    }
+
+    async function toggleDaringMode() {
+      const newMode = isClassDaringMode ? 'luring' : 'daring';
+      const targetKode = currentFilterCourse || 'FIS12';
+      const match = lecturerSchedules.find(s => s.kode_matkul === targetKode);
+      const roomLabel = (match && match.ruang) ? match.ruang : 'R. XII-1';
+
+      // Instant optimistic toggle + server sync
+      isClassDaringMode = (newMode === 'daring');
+      localStorage.setItem('active_class_mode', newMode);
+      updateDaringModeUI();
+
+      try {
+        await window.supabaseService.apiFetch('sesi/mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kode_matkul: targetKode, mode: newMode })
+        });
+      } catch (e) {}
+
+      if (isClassDaringMode) {
+        showToast(`🌐 Mode Daring [${targetKode}] Aktif! Siswa kini dapat melakukan presensi mandiri di portal siswa.`, 'success');
+      } else {
+        showToast(`🏫 [${targetKode}] Beralih ke Mode Tatap Muka di ${roomLabel}.`, 'info');
+      }
+    }
+
+    function showAuditModal(recordId, fallbackNis = '', fallbackWaktu = '') {
+      let rec = currentCourseKehadiran.find(k => recordId && String(k.id ?? '') === String(recordId));
+      if (!rec && fallbackNis) {
+        rec = currentCourseKehadiran.find(k =>
+          String(k.nis || k.nim || '').toUpperCase() === String(fallbackNis).toUpperCase() &&
+          (!fallbackWaktu || String(k.waktu || '') === String(fallbackWaktu))
+        ) || currentCourseKehadiran.find(k => String(k.nis || k.nim || '').toUpperCase() === String(fallbackNis).toUpperCase());
+      }
+      if (!rec) return;
+
+      const nisVal = rec.nis || rec.nim || '';
+      const stuMatch = allMahasiswa.find(s => String(s.nis || s.nim || '').trim().toUpperCase() === String(nisVal).trim().toUpperCase());
+      const imgSrc = rec.foto_audit || rec.photo_url || (stuMatch && stuMatch.photo_url) || 'images/logo-sman9-jeneponto.jpg';
+
+      document.getElementById('audit-modal-img').src = imgSrc;
+      document.getElementById('audit-modal-nama').textContent = rec.nama;
+      document.getElementById('audit-modal-nim').textContent = nisVal;
+      document.getElementById('audit-modal-waktu').textContent = `${rec.waktu} WIB (${rec.tanggal})`;
+      document.getElementById('audit-modal-metode').textContent = rec.metode || 'Biometrik Wajah';
+      document.getElementById('audit-modal-acc').textContent = `${typeof rec.confidence === 'number' ? (rec.confidence > 1 ? rec.confidence : Math.round(rec.confidence * 100)) : 98}% Cocok`;
+
+      const jarakEl = document.getElementById('audit-modal-jarak');
+      const fakeEl = document.getElementById('audit-modal-fakegps');
+      const lokEl = document.getElementById('audit-modal-lokasi');
+      if (jarakEl) {
+        jarakEl.textContent = rec.status_lokasi ? `${rec.status_lokasi}${rec.lokasi_label ? ' (' + rec.lokasi_label + ')' : ''}` : 'Tidak tercatat';
+      }
+      if (fakeEl) {
+        if (rec.indikasi_fake_gps) {
+          const reason = (Array.isArray(rec.gps_flags) && rec.gps_flags.length > 0) ? rec.gps_flags[0] : 'Pola GPS mencurigakan';
+          fakeEl.className = 'text-rose-600 text-right font-extrabold';
+          fakeEl.textContent = `🚨 Curiga Fake GPS (${reason})`;
+        } else if (rec.lokasi_lat != null) {
+          fakeEl.className = 'text-emerald-600 text-right font-bold';
+          fakeEl.textContent = `🛡️ Lokasi Valid${rec.gps_trust_score != null ? ' (Skor ' + rec.gps_trust_score + '/100)' : ''}`;
+        } else {
+          fakeEl.className = 'text-slate-500 text-right';
+          fakeEl.textContent = 'Tanpa GPS';
+        }
+      }
+      if (lokEl) {
+        if (rec.lokasi_lat != null && rec.lokasi_lng != null) {
+          lokEl.innerHTML = `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rec.lokasi_lat + ',' + rec.lokasi_lng)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:underline font-bold">${rec.lokasi_lat}, ${rec.lokasi_lng} ↗</a>`;
+        } else {
+          lokEl.textContent = 'GPS belum aktif';
+        }
+      }
+
+      document.getElementById('modal-view-audit').classList.remove('hidden');
+    }
+
+    function closeAuditModal() {
+      document.getElementById('modal-view-audit').classList.add('hidden');
+    }
+
+    // ================= Google Maps & Geofence Management =================
+    let teacherMap = null;
+    let teacherSchoolMarker = null;
+    let teacherGeofenceCircle = null;
+    let teacherStudentMarkers = [];
+    let teacherInfoWindow = null;
+    let draftSchoolLoc = null;
+
+    async function renderLokasiView() {
+      if (!window.locationService) return;
+      document.getElementById('lokasi-log-date').textContent = `${currentFilterCourse} • ${currentFilterDate}`;
+
+      if (!draftSchoolLoc) {
+        draftSchoolLoc = { ...(await window.locationService.getSchoolLocation(true)) };
+      }
+
+      syncLokasiControlInputs();
+      renderLokasiStudentList();
+
+      if (draftSchoolLoc.lat === null || draftSchoolLoc.lng === null) {
+        await autoDiscoverSchoolPlace(true);
+        if (draftSchoolLoc.lat === null || draftSchoolLoc.lng === null) {
+          const tEl = document.getElementById('teacher-map-placeholder-title');
+          const dEl = document.getElementById('teacher-map-placeholder-desc');
+          if (tEl) tEl.textContent = 'Titik Lokasi Sekolah Belum Diatur';
+          if (dEl) dEl.innerHTML = 'Klik tombol <strong>Pakai GPS Saya</strong> di atas saat berada di area sekolah, lalu klik <strong>Simpan Lokasi</strong>.';
+        }
+      } else {
+        await ensureTeacherMapReady();
+      }
+    }
+
+    function syncLokasiControlInputs() {
+      if (!draftSchoolLoc) return;
+      const radSel = document.getElementById('lokasi-radius-select');
+      const modeSel = document.getElementById('lokasi-mode-select');
+      const fakeChk = document.getElementById('lokasi-blokir-fakegps');
+      const wifiChk = document.getElementById('lokasi-wajib-wifi');
+      const wifiBadge = document.getElementById('lokasi-wifi-ip-badge');
+      const coordDisp = document.getElementById('lokasi-coord-display');
+      const addrDisp = document.getElementById('lokasi-address-display');
+      const radDisp = document.getElementById('lokasi-radius-display');
+
+      if (radSel) {
+        const val = String(draftSchoolLoc.radius_meter || 150);
+        if ([...radSel.options].some(o => o.value === val)) radSel.value = val;
+      }
+      if (modeSel) modeSel.value = draftSchoolLoc.mode_validasi_lokasi || 'catat';
+      if (fakeChk) fakeChk.checked = Boolean(draftSchoolLoc.blokir_fake_gps);
+      if (wifiChk) wifiChk.checked = Boolean(draftSchoolLoc.wajib_wifi_sekolah);
+      if (wifiBadge) {
+        const ips = Array.isArray(draftSchoolLoc.allowed_ips) ? draftSchoolLoc.allowed_ips : [];
+        wifiBadge.textContent = ips.length > 0 ? `IP Wi-Fi: ${ips.join(', ')}` : 'IP Wi-Fi: Belum dikunci';
+      }
+      if (coordDisp) {
+        coordDisp.textContent = (draftSchoolLoc.lat != null && draftSchoolLoc.lng != null)
+          ? `${Number(draftSchoolLoc.lat).toFixed(6)}, ${Number(draftSchoolLoc.lng).toFixed(6)}`
+          : 'Belum dipilih';
+      }
+      if (addrDisp) addrDisp.textContent = draftSchoolLoc.alamat || draftSchoolLoc.nama || 'SMAN 9 JENEPONTO';
+      if (radDisp) radDisp.textContent = `${draftSchoolLoc.radius_meter || 150} meter`;
+    }
+
+    async function captureSchoolWifiIp() {
+      if (!window.locationService) return;
+      try {
+        const net = await window.locationService.getMyNetworkIp();
+        if (!net || !net.subnet) {
+          showToast('Gagal membaca IP jaringan saat ini.', 'error');
+          return;
+        }
+        if (!draftSchoolLoc) draftSchoolLoc = { ...(await window.locationService.getSchoolLocation(true)) };
+        const existing = Array.isArray(draftSchoolLoc.allowed_ips) ? [...draftSchoolLoc.allowed_ips] : [];
+        if (!existing.includes(net.subnet)) existing.push(net.subnet);
+        draftSchoolLoc.allowed_ips = existing;
+        draftSchoolLoc.wajib_wifi_sekolah = true;
+        syncLokasiControlInputs();
+        showToast(`📶 Subnet Wi-Fi (${net.subnet}) ditambahkan! Klik Simpan Lokasi untuk mengaktifkan.`, 'success');
+      } catch (e) {
+        showToast('Gagal mengambil IP jaringan.', 'error');
+      }
+    }
+
+    function renderLokasiStudentList() {
+      const container = document.getElementById('lokasi-student-list');
+      const trackedBadge = document.getElementById('lokasi-tracked-count');
+      const withGps = currentCourseKehadiran.filter(k => k.lokasi_lat != null && k.lokasi_lng != null);
+
+      if (trackedBadge) {
+        trackedBadge.textContent = `${withGps.length} / ${currentCourseKehadiran.length} Catatan`;
+      }
+      if (!container) return;
+
+      if (withGps.length === 0) {
+        container.innerHTML = '<div class="p-4 text-center text-slate-400">Belum ada presensi dengan koordinat GPS pada tanggal ini.</div>';
+        return;
+      }
+
+      container.innerHTML = withGps.map(k => {
+        const inArea = (k.status_lokasi || '').includes('Dalam Area');
+        return `
+          <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50">
+            <div>
+              <span class="font-bold text-slate-900">${k.nama}</span>
+              <span class="text-slate-400 font-mono ml-1.5">NIS ${k.nis || k.nim}</span>
+              <span class="text-slate-400 ml-1.5">• ${k.waktu} WIB</span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              ${k.indikasi_fake_gps ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white" title="${Array.isArray(k.gps_flags) ? k.gps_flags.join(' | ') : 'Curiga Fake GPS'}">🚨 Curiga Fake GPS</span>` : ''}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${inArea ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${k.status_lokasi || 'GPS Aktif'} (${k.lokasi_label || '-'})
+              </span>
+              <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(k.lokasi_lat + ',' + k.lokasi_lng)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:underline font-mono text-[11px]">
+                ${Number(k.lokasi_lat).toFixed(5)}, ${Number(k.lokasi_lng).toFixed(5)} ↗
+              </a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function ensureTeacherMapReady() {
+      if (!window.locationService || draftSchoolLoc.lat == null || draftSchoolLoc.lng == null) return;
+      const gmp = await window.locationService.loadGoogleMaps();
+      const placeholder = document.getElementById('teacher-map-placeholder');
+      const mapEl = document.getElementById('teacher-lokasi-map');
+
+      if (!gmp.ready) {
+        if (placeholder) placeholder.classList.add('hidden');
+        if (mapEl) {
+          const queryCoords = `${Number(draftSchoolLoc.lat).toFixed(6)},${Number(draftSchoolLoc.lng).toFixed(6)}`;
+          const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(queryCoords)}&z=16&output=embed`;
+          if (mapEl.dataset.embedCoord !== queryCoords) {
+            mapEl.dataset.embedCoord = queryCoords;
+            mapEl.innerHTML = `<iframe title="Peta Lokasi Sekolah" src="${embedUrl}" style="border:0;width:100%;height:400px;" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`;
+          }
+        }
+        const attrBox = document.getElementById('places-attribution-box');
+        if (attrBox) {
+          attrBox.innerHTML = `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(draftSchoolLoc.lat + ',' + draftSchoolLoc.lng)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:underline font-semibold">Buka Titik Sekolah di Google Maps ↗</a>`;
+        }
+        return;
+      }
+
+      if (mapEl && mapEl.dataset.embedCoord) {
+        delete mapEl.dataset.embedCoord;
+        mapEl.innerHTML = '';
+      }
+      if (placeholder) placeholder.classList.add('hidden');
+      const { Map, Circle, InfoWindow } = gmp.mapsLib;
+      const { AdvancedMarkerElement, PinElement } = gmp.markerLib;
+      const center = { lat: Number(draftSchoolLoc.lat), lng: Number(draftSchoolLoc.lng) };
+
+      if (!teacherMap) {
+        teacherMap = new Map(mapEl, {
+          center,
+          zoom: 16,
+          mapId: 'DEMO_MAP_ID',
+          renderingType: 'VECTOR',
+          mapTypeControl: true,
+          streetViewControl: false,
+          fullscreenControl: true,
+          internalUsageAttributionIds: [window.locationService.getAttributionId()]
+        });
+        teacherInfoWindow = new InfoWindow();
+
+        teacherMap.addListener('click', (event) => {
+          if (!event.latLng) return;
+          draftSchoolLoc.lat = Number(event.latLng.lat().toFixed(7));
+          draftSchoolLoc.lng = Number(event.latLng.lng().toFixed(7));
+          syncLokasiControlInputs();
+          updateTeacherSchoolVisuals();
+          showToast('Titik sekolah digeser ke posisi klik. Tekan Simpan Lokasi untuk menerapkan.', 'info');
+        });
+      }
+
+      updateTeacherSchoolVisuals(PinElement, AdvancedMarkerElement, Circle);
+      updateTeacherStudentPins(PinElement, AdvancedMarkerElement);
+    }
+
+    function updateTeacherSchoolVisuals(PinLib, MarkerLib, CircleLib) {
+      if (!teacherMap || !window.google?.maps) return;
+      const center = { lat: Number(draftSchoolLoc.lat), lng: Number(draftSchoolLoc.lng) };
+      const radius = Number(draftSchoolLoc.radius_meter) || 150;
+
+      const PinElement = PinLib || google.maps.marker.PinElement;
+      const AdvancedMarkerElement = MarkerLib || google.maps.marker.AdvancedMarkerElement;
+      const Circle = CircleLib || google.maps.Circle;
+
+      if (!teacherSchoolMarker) {
+        const pinNode = window.locationService.createPinNode(PinElement, {
+          background: '#dc2626',
+          borderColor: '#ffffff',
+          glyphColor: '#ffffff',
+          scale: 1.25
+        });
+        teacherSchoolMarker = new AdvancedMarkerElement({
+          map: teacherMap,
+          position: center,
+          content: pinNode,
+          title: draftSchoolLoc.nama || 'SMAN 9 JENEPONTO',
+          gmpClickable: true
+        });
+        teacherSchoolMarker.addListener('click', () => {
+          if (!teacherInfoWindow) return;
+          teacherInfoWindow.setContent(`
+            <div style="font-size:12px;color:#0f172a;max-width:220px;">
+              <strong>🏫 ${draftSchoolLoc.nama || 'SMAN 9 JENEPONTO'}</strong><br/>
+              <span style="color:#475569;">${draftSchoolLoc.alamat || 'Titik Pusat Presensi'}</span><br/>
+              <span style="color:#059669;font-weight:700;">Radius Area: ${radius} m</span>
+            </div>
+          `);
+          teacherInfoWindow.open({ map: teacherMap, anchor: teacherSchoolMarker });
+        });
+      } else {
+        teacherSchoolMarker.position = center;
+        teacherSchoolMarker.map = teacherMap;
+      }
+
+      if (!teacherGeofenceCircle) {
+        teacherGeofenceCircle = new Circle({
+          map: teacherMap,
+          center,
+          radius,
+          strokeColor: '#10b981',
+          strokeOpacity: 0.9,
+          strokeWeight: 2,
+          fillColor: '#10b981',
+          fillOpacity: 0.16,
+          clickable: false
+        });
+      } else {
+        teacherGeofenceCircle.setCenter(center);
+        teacherGeofenceCircle.setRadius(radius);
+        teacherGeofenceCircle.setMap(teacherMap);
+      }
+
+      teacherMap.panTo(center);
+    }
+
+    function updateTeacherStudentPins(PinLib, MarkerLib) {
+      if (!teacherMap || !window.google?.maps) return;
+      const PinElement = PinLib || google.maps.marker.PinElement;
+      const AdvancedMarkerElement = MarkerLib || google.maps.marker.AdvancedMarkerElement;
+
+      teacherStudentMarkers.forEach(m => { m.map = null; });
+      teacherStudentMarkers = [];
+
+      const withGps = currentCourseKehadiran.filter(k => k.lokasi_lat != null && k.lokasi_lng != null);
+      withGps.forEach(k => {
+        const pos = { lat: Number(k.lokasi_lat), lng: Number(k.lokasi_lng) };
+        const inArea = (k.status_lokasi || '').includes('Dalam Area');
+        const pinNode = window.locationService.createPinNode(PinElement, {
+          background: inArea ? '#10b981' : '#f59e0b',
+          borderColor: '#ffffff',
+          glyphColor: '#ffffff',
+          scale: 0.95
+        });
+        const marker = new AdvancedMarkerElement({
+          map: teacherMap,
+          position: pos,
+          content: pinNode,
+          title: `${k.nama} (${k.nis || k.nim})`,
+          gmpClickable: true
+        });
+        marker.addListener('click', () => {
+          if (!teacherInfoWindow) return;
+          teacherInfoWindow.setContent(`
+            <div style="font-size:12px;color:#0f172a;max-width:230px;">
+              <strong>👤 ${k.nama}</strong><br/>
+              <span style="font-family:monospace;color:#475569;">NIS: ${k.nis || k.nim} • ${k.waktu} WIB</span><br/>
+              <span style="font-weight:700;color:${inArea ? '#059669' : '#d97706'};">${k.status_lokasi || 'GPS Terdeteksi'} (${k.lokasi_label || '-'})</span>
+            </div>
+          `);
+          teacherInfoWindow.open({ map: teacherMap, anchor: marker });
+        });
+        teacherStudentMarkers.push(marker);
+      });
+    }
+
+    function onRadiusSelectChange() {
+      const sel = document.getElementById('lokasi-radius-select');
+      if (!draftSchoolLoc || !sel) return;
+      draftSchoolLoc.radius_meter = Number(sel.value) || 150;
+      syncLokasiControlInputs();
+      if (teacherGeofenceCircle) {
+        teacherGeofenceCircle.setRadius(draftSchoolLoc.radius_meter);
+      }
+    }
+
+    function renderPlacesAttributions(results) {
+      const box = document.getElementById('places-attribution-box');
+      if (!box) return;
+      const attrs = [];
+      (results || []).forEach(r => {
+        if (Array.isArray(r.attributions)) {
+          r.attributions.forEach(a => {
+            if (a && a.provider) attrs.push(a.provider);
+          });
+        }
+      });
+      box.textContent = attrs.length > 0 ? `Sumber Places: ${[...new Set(attrs)].join(', ')}` : 'Peta & Pencarian Tempat oleh Google Maps Platform';
+    }
+
+    async function autoDiscoverSchoolPlace(silent = false) {
+      if (!window.locationService) return;
+      try {
+        const results = await window.locationService.searchPlaces('SMAN 9 Jeneponto');
+        renderPlacesAttributions(results);
+        if (results.length > 0) {
+          const top = results[0];
+          draftSchoolLoc = {
+            ...(draftSchoolLoc || {}),
+            nama: top.nama || 'SMAN 9 JENEPONTO',
+            alamat: top.alamat || '',
+            place_id: top.place_id || '',
+            lat: top.lat,
+            lng: top.lng,
+            radius_meter: Number(document.getElementById('lokasi-radius-select')?.value) || 150,
+            mode_validasi_lokasi: document.getElementById('lokasi-mode-select')?.value || 'catat'
+          };
+          syncLokasiControlInputs();
+          await ensureTeacherMapReady();
+          // Persist first discovered location automatically so scanner/students immediately get coordinates
+          const saved = await window.locationService.saveSchoolLocation(draftSchoolLoc);
+          draftSchoolLoc = { ...saved };
+          if (!silent) showToast(`📍 Titik ${top.nama} ditemukan & diterapkan.`, 'success');
+        } else if (!silent) {
+          showToast('Lokasi SMAN 9 Jeneponto belum ditemukan. Coba kata kunci lain atau GPS perangkat.', 'info');
+        }
+      } catch (err) {
+        if (!silent) showToast(err.message || 'Pencarian Google Places gagal.', 'error');
+      }
+    }
+
+    async function searchSchoolPlace() {
+      const input = document.getElementById('lokasi-search-input');
+      const query = (input ? input.value : '').trim() || 'SMAN 9 Jeneponto';
+      const box = document.getElementById('lokasi-search-results');
+      try {
+        const results = await window.locationService.searchPlaces(query, draftSchoolLoc);
+        renderPlacesAttributions(results);
+        if (!results.length) {
+          if (box) box.classList.add('hidden');
+          showToast('Lokasi belum ditemukan. Coba ketik kecamatan/kabupaten, tempel link/koordinat Google Maps (-5.66..., 119.74...), atau klik Pakai GPS Saya.', 'info');
+          return;
+        }
+        if (box) {
+          box.classList.remove('hidden');
+          box.innerHTML = results.map((r, i) => `
+            <button type="button" data-idx="${i}" class="text-left p-3 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-400 transition cursor-pointer">
+              <div class="font-bold text-slate-900 text-xs">${r.nama}</div>
+              <div class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${r.alamat || '-'}</div>
+              <div class="text-[10px] font-mono text-emerald-700 mt-1">${Number(r.lat).toFixed(5)}, ${Number(r.lng).toFixed(5)}</div>
+            </button>
+          `).join('');
+          box.querySelectorAll('button[data-idx]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const chosen = results[Number(btn.dataset.idx)];
+              draftSchoolLoc.nama = chosen.nama || 'SMAN 9 JENEPONTO';
+              draftSchoolLoc.alamat = chosen.alamat || '';
+              draftSchoolLoc.place_id = chosen.place_id || '';
+              draftSchoolLoc.lat = chosen.lat;
+              draftSchoolLoc.lng = chosen.lng;
+              box.classList.add('hidden');
+              syncLokasiControlInputs();
+              await ensureTeacherMapReady();
+              showToast(`Pin dipindahkan ke ${chosen.nama}. Klik Simpan Lokasi.`, 'info');
+            });
+          });
+        }
+      } catch (err) {
+        showToast(err.message || 'Gagal mencari lokasi.', 'error');
+      }
+    }
+
+    async function useCurrentGpsForSchool() {
+      showToast('Mendeteksi koordinat GPS perangkat...', 'info');
+      const gps = await window.locationService.getCurrentPosition({ forceFresh: true });
+      if (!gps.ok) {
+        showToast(gps.message, 'error');
+        return;
+      }
+      draftSchoolLoc = {
+        ...(draftSchoolLoc || {}),
+        nama: 'SMAN 9 JENEPONTO',
+        alamat: `Koordinat GPS Perangkat (Akurasi ~${gps.accuracy} m)`,
+        lat: gps.lat,
+        lng: gps.lng,
+        radius_meter: Number(document.getElementById('lokasi-radius-select')?.value) || 150,
+        mode_validasi_lokasi: document.getElementById('lokasi-mode-select')?.value || 'catat'
+      };
+      syncLokasiControlInputs();
+      await ensureTeacherMapReady();
+      showToast('Koordinat GPS terpasang! Klik Simpan Lokasi untuk mengaktifkan geofence.', 'success');
+    }
+
+    async function saveSchoolGeofence() {
+      if (!draftSchoolLoc || draftSchoolLoc.lat === null || draftSchoolLoc.lng === null) {
+        showToast('Pilih titik sekolah terlebih dahulu via Cari atau GPS.', 'error');
+        return;
+      }
+      const btn = document.getElementById('btn-save-lokasi');
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+      try {
+        draftSchoolLoc.radius_meter = Number(document.getElementById('lokasi-radius-select')?.value) || 150;
+        draftSchoolLoc.mode_validasi_lokasi = document.getElementById('lokasi-mode-select')?.value || 'catat';
+        draftSchoolLoc.blokir_fake_gps = Boolean(document.getElementById('lokasi-blokir-fakegps')?.checked);
+        draftSchoolLoc.wajib_wifi_sekolah = Boolean(document.getElementById('lokasi-wajib-wifi')?.checked);
+        const saved = await window.locationService.saveSchoolLocation(draftSchoolLoc);
+        draftSchoolLoc = { ...saved };
+        syncLokasiControlInputs();
+        await ensureTeacherMapReady();
+        updateTeacherSchoolVisuals();
+        showToast(`✅ Lokasi ${saved.nama}, radius ${saved.radius_meter}m & proteksi Anti-Fake GPS disimpan!`, 'success');
+      } catch (err) {
+        showToast('Gagal menyimpan lokasi sekolah.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan Lokasi'; }
+      }
+    }
+  </script>
+</body>
+</html>

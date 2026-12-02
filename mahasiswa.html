@@ -1,0 +1,1685 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    window.addEventListener('unhandledrejection', function(e) {
+      if (e.reason && (
+        (e.reason.message && (e.reason.message.includes('WebSocket') || e.reason.message.includes('closed without opened'))) ||
+        (typeof e.reason.stack === 'string' && e.reason.stack.includes('@vite/client'))
+      )) {
+        e.preventDefault();
+      }
+    });
+  </script>
+  <title>Portal Siswa SMAN 9 JENEPONTO - Rekap Kehadiran &amp; Pengajuan Izin</title>
+  <meta name="description" content="Portal Siswa SMAN 9 JENEPONTO untuk melihat riwayat kehadiran pribadi, syarat ujian akhir 80%, presensi daring, dan surat izin orang tua/dokter." />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js?v=20261202g"></script>
+  <script src="js/location-service.js?v=20261202g"></script>
+  <script src="js/face-service.js?v=20261202g"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body{font-family:Inter,sans-serif}
+    .face-guide-oval{pointer-events:none;border:3px dashed #38bdf8;border-radius:50%;width:180px;height:230px;transition:all .2s ease;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 9999px rgba(15,23,42,0.65)}
+    .face-guide-oval.detected{border-style:solid;border-color:#10b981;box-shadow:0 0 0 9999px rgba(15,23,42,0.45),0 0 25px rgba(16,185,129,0.7)}
+    .face-guide-oval.warning{border-style:dashed;border-color:#f59e0b;box-shadow:0 0 0 9999px rgba(15,23,42,0.55),0 0 20px rgba(245,158,11,0.5)}
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-amber-400 selection:text-slate-900">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <a href="index.html" class="p-1.5 -ml-1 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="Ke Beranda">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+          </svg>
+        </a>
+        <div class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-0.5 shadow-xs overflow-hidden">
+          <img src="images/logo-sman9-jeneponto.jpg" alt="Logo SMAN 9 JENEPONTO" class="w-full h-full object-contain" />
+        </div>
+        <div>
+          <h1 class="font-bold text-slate-900 text-base leading-tight">Portal Siswa SMAN 9 JENEPONTO</h1>
+          <p class="text-xs text-slate-500 flex items-center gap-1.5">
+            <span>SMAN 9 JENEPONTO</span>
+            <span class="w-1 h-1 rounded-full bg-slate-300"></span>
+            <span class="text-emerald-600 font-semibold flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> SSO Sekolah Terverifikasi
+            </span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="student-header-badge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="header-student-name" class="font-bold text-slate-800">Siswa SMA</span>
+          <span class="text-slate-400">•</span>
+          <span id="header-student-nim" class="font-mono text-slate-600">2026002</span>
+        </div>
+
+        <button
+          type="button"
+          onclick="handleLogout()"
+          class="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-xs font-bold transition cursor-pointer"
+        >
+          Keluar (Logout)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Privacy Banner -->
+  <div class="bg-blue-500/10 border-b border-blue-500/20 px-4 sm:px-6 py-2.5 text-xs text-blue-950">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-2">
+        <span class="text-base">🔒</span>
+        <span>
+          <strong>Privasi Siswa Terjamin:</strong> Halaman ini khusus menampilkan riwayat presensi milik Anda sendiri berdasarkan akun NIS &amp; NISN.
+        </span>
+      </div>
+      <span class="px-2 py-0.5 rounded bg-blue-200/70 text-blue-900 font-bold text-[10px] tracking-wide uppercase">
+        Akun Siswa Terproteksi
+      </span>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+    <!-- Profile & Quick Stats Card -->
+    <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div class="flex items-center gap-4">
+        <div onclick="triggerAvatarUpload()" title="Klik untuk upload foto profil Anda" class="relative group w-16 h-16 rounded-full bg-[#dfe5e7] border-2 border-slate-200 flex items-center justify-center overflow-hidden shadow-sm shrink-0 cursor-pointer">
+          <img id="mhs-avatar" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23dfe5e7%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2246%22%20r%3D%2222%22%20fill%3D%22%23ffffff%22%2F%3E%3Cpath%20d%3D%22M22%20128c0-23.2%2018.8-40%2042-40s42%2016.8%2042%2040z%22%20fill%3D%22%23ffffff%22%2F%3E%3C%2Fsvg%3E" alt="Foto Profil" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold leading-tight pointer-events-none">
+            <span>📷</span>
+            <span>Upload</span>
+          </div>
+          <input type="file" id="input-upload-avatar" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="handleAvatarFileChange(event)">
+        </div>
+        <div>
+          <div class="flex items-center gap-2 mb-1 flex-wrap">
+            <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-blue-800 text-white">
+              Siswa Aktif SMA
+            </span>
+            <span id="mhs-jurusan" class="text-xs font-bold text-slate-600">XII IPA 1</span>
+            <span id="today-attendance-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+              ⏳ Mengecek presensi hari ini...
+            </span>
+          </div>
+          <h2 id="mhs-nama" class="text-xl font-extrabold text-slate-900">Nayaka Arkana Mahya Wisesa</h2>
+          <p class="text-xs text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+            <span>NIS: <strong id="mhs-nim" class="font-mono text-slate-700">2026002</strong></span>
+            <span>•</span>
+            <span>NISN: <strong id="mhs-nisn" class="font-mono text-slate-700">0081234502</strong></span>
+            <span>•</span>
+            <span id="mhs-email" class="text-slate-600">nayaka.arkana@sman.sch.id</span>
+          </p>
+          <div class="flex items-center gap-2 mt-1.5">
+            <button type="button" onclick="triggerAvatarUpload()" class="text-[11px] font-bold text-sky-600 hover:text-sky-700 hover:underline flex items-center gap-1 cursor-pointer">
+              <span>📷</span> <span id="lbl-upload-avatar">Upload Foto Profil</span>
+            </button>
+            <button type="button" id="btn-reset-avatar" onclick="resetAvatarToDefault()" class="hidden text-[11px] font-bold text-rose-500 hover:text-rose-600 hover:underline cursor-pointer">
+              • Hapus Foto
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 w-full md:w-auto flex-wrap sm:flex-nowrap">
+        <button
+          id="btn-trigger-daring"
+          type="button"
+          disabled
+          onclick="openDaringAttendanceModal()"
+          class="flex-1 md:flex-none px-4 py-2.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs transition flex items-center justify-center gap-2 cursor-not-allowed border border-slate-300"
+          title="Menunggu guru mengaktifkan Mode Daring di dasbor guru"
+        >
+          <span>🔒</span> Presensi Mandiri (Daring Belum Aktif)
+        </button>
+        <button
+          type="button"
+          onclick="openUploadModal()"
+          class="flex-1 md:flex-none px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <span>📄</span> Upload Surat Izin
+        </button>
+        <a
+          href="daftar.html"
+          class="flex-1 md:flex-none px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5"
+        >
+          <span>👤</span> Daftar / Update Wajah
+        </a>
+      </div>
+    </div>
+
+    <!-- Active Daring Mode Alert Banner -->
+    <div id="banner-daring-alert" class="hidden bg-gradient-to-r from-sky-950 via-sky-900 to-indigo-950 text-white rounded-3xl p-5 border border-sky-400/40 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-2xl shrink-0 animate-pulse">
+          🌐
+        </div>
+        <div>
+          <div class="flex items-center gap-2 mb-0.5">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-black text-[10px] tracking-wider uppercase border border-emerald-500/30">
+              SESI PJJ / DARING AKTIF
+            </span>
+            <span id="banner-daring-course-name" class="text-xs text-sky-200 font-semibold">Sesi Pelajaran Daring Aktif</span>
+          </div>
+          <h4 class="text-sm font-extrabold text-white">Guru Telah Membuka Presensi Mandiri Online</h4>
+          <p class="text-xs text-slate-300">Posisikan wajah di kamera HP/laptop. Sistem memverifikasi biometrik &amp; foto audit secara cepat.</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onclick="openDaringAttendanceModal()"
+        class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black text-xs transition shadow-lg shadow-amber-400/25 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+      >
+        <span>📸</span> Mulai Presensi Wajah Sekarang
+      </button>
+    </div>
+
+    <!-- Final Exam Eligibility & Course Progress -->
+    <div>
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-base">Persentase Kehadiran &amp; Kelayakan Ujian Akhir (PAS)</h3>
+          <p class="text-xs text-slate-500">Berdasarkan tata tertib sekolah, siswa dianjurkan mencapai minimal 80% kehadiran pada setiap mata pelajaran.</p>
+        </div>
+        <span class="hidden sm:inline-flex px-3 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200">
+          Target Minimum: 80%
+        </span>
+      </div>
+
+      <div id="course-cards-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs animate-pulse text-xs text-slate-400">
+          Memuat status kehadiran mata pelajaran...
+        </div>
+      </div>
+    </div>
+
+    <!-- Student Location & Google Maps Geofence Card -->
+    <section class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+            <span>📍</span> Peta Lokasi Sekolah &amp; Cek GPS Presensi
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Pantau posisi Anda terhadap area geofence <strong class="text-slate-700">SMAN 9 JENEPONTO</strong>. Lokasi otomatis dilampirkan saat presensi mandiri.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="btn-check-student-gps"
+          onclick="refreshStudentLocation(true)"
+          class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <span>📡</span> Cek Lokasi GPS Saya
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div class="lg:col-span-5 flex flex-col justify-between gap-3 bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs">
+          <div class="space-y-2.5">
+            <div>
+              <span class="text-[10px] font-bold uppercase text-slate-400 block">Target Lokasi Sekolah</span>
+              <strong id="stu-school-name" class="text-slate-900 text-sm block">SMAN 9 JENEPONTO</strong>
+              <span id="stu-school-addr" class="text-[11px] text-slate-500">Memuat titik sekolah...</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80">
+              <div>
+                <span class="text-[10px] font-bold uppercase text-slate-400 block">Radius Sekolah</span>
+                <strong id="stu-school-radius" class="text-emerald-700">150 m</strong>
+              </div>
+              <div>
+                <span class="text-[10px] font-bold uppercase text-slate-400 block">Jarak Anda</span>
+                <strong id="stu-my-distance" class="text-slate-800">Belum dicek</strong>
+              </div>
+            </div>
+          </div>
+          <div id="stu-gps-status-pill" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 font-semibold text-[11px] flex items-center gap-2">
+            <span>ℹ️</span> Klik "Cek Lokasi GPS Saya" untuk memverifikasi jarak Anda.
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+          <div id="student-lokasi-map" style="height: 240px; width: 100%;"></div>
+          <a id="student-map-ext-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden absolute bottom-2.5 right-2.5 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 border border-slate-200 shadow-sm font-bold text-[11px] transition">
+            <span>📍</span> Buka di Google Maps ↗
+          </a>
+          <div id="student-map-placeholder" class="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-slate-50/95 z-10 text-xs text-slate-600 gap-2">
+            <span class="text-2xl">🗺️</span>
+            <span id="student-map-placeholder-msg" class="max-w-sm leading-relaxed">Memuat peta area SMAN 9 JENEPONTO...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two-Column Section: History & Uploaded Letters -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm">Riwayat Presensi Pribadi</h3>
+            <p class="text-xs text-slate-500">Catatan log scan wajah kelas &amp; surat izin disetujui</p>
+          </div>
+          <span id="total-logs-count" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">0 Catatan</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-100 font-bold">
+              <tr>
+                <th class="py-3 px-4">Tanggal &amp; Waktu</th>
+                <th class="py-3 px-4">Mata Pelajaran</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Metode</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-table-body" class="divide-y divide-slate-100">
+              <tr>
+                <td colspan="4" class="py-6 text-center text-slate-400">Memuat catatan kehadiran Anda...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm">Status Pengajuan Izin / Sakit</h3>
+            <p class="text-xs text-slate-500">Persetujuan langsung dari Guru Mapel / Wali Kelas</p>
+          </div>
+          <button
+            type="button"
+            onclick="openUploadModal()"
+            class="text-xs font-bold text-amber-600 hover:text-amber-700 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <span>+ Ajukan Baru</span>
+          </button>
+        </div>
+
+        <div id="leave-requests-container" class="p-5 space-y-3.5 divide-y divide-slate-100">
+          <div class="text-center py-6 text-xs text-slate-400">Memuat pengajuan izin Anda...</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal: Upload Surat Izin / Sakit -->
+  <div id="modal-upload-izin" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 border border-slate-200 shadow-2xl relative">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-lg font-bold">📄</div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Unggah Surat Izin / Sakit</h3>
+            <p class="text-xs text-slate-500">Kirimkan surat orang tua / dokter ke Guru</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="form-upload-izin" class="space-y-4 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Pilih Mata Pelajaran</label>
+          <select id="modal-matkul" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none focus:border-amber-400">
+            <option value="FIS12" selected>[FIS12] Fisika - XII IPA 1 (Kamis, 07:30 - 09:00 WIB | R. XII-1)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Tanggal Izin / Sakit</label>
+            <input type="date" id="modal-tanggal" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none focus:border-amber-400">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kategori Pengajuan</label>
+            <select id="modal-jenis" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 outline-none focus:border-amber-400">
+              <option value="Sakit">Sakit (Surat Dokter / UKS)</option>
+              <option value="Izin">Izin (Surat Orang Tua / Lomba Sekolah)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Alasan / Penjelasan Rinci</label>
+          <textarea
+            id="modal-alasan"
+            required
+            rows="3"
+            placeholder="Jelaskan alasan izin/sakit secara jelas kepada guru/wali kelas..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-800 outline-none focus:border-amber-400"
+          ></textarea>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Upload Dokumen Bukti (Surat Dokter / Surat Orang Tua)</label>
+          <input
+            type="file"
+            id="modal-file"
+            accept="image/*,application/pdf"
+            class="w-full text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-900 hover:file:bg-amber-200 cursor-pointer"
+          />
+          <p class="text-[11px] text-slate-400 mt-1">Mendukung JPG, PNG, atau PDF.</p>
+        </div>
+
+        <div id="file-preview-box" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+          <div class="flex items-center gap-2 overflow-hidden">
+            <span class="text-base">📎</span>
+            <span id="file-preview-name" class="font-bold text-slate-700 truncate"></span>
+          </div>
+          <span class="text-emerald-600 font-bold text-[10px]">Siap Diunggah</span>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeUploadModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-100 transition">Batal</button>
+          <button type="submit" id="btn-submit-izin" class="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black transition shadow-sm">
+            Kirim Pengajuan ke Guru
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Presensi Mandiri Daring -->
+  <div id="modal-presensi-daring" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 border border-slate-200 shadow-2xl relative text-center">
+      <button type="button" onclick="closeDaringAttendanceModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-lg text-lg">✕</button>
+
+      <div class="inline-flex p-3 rounded-2xl bg-sky-100 text-sky-700 text-2xl mb-2">📸</div>
+      <h3 class="text-base font-extrabold text-slate-900">Presensi Mandiri Kelas Daring (AI Face)</h3>
+      <p class="text-xs text-slate-500 mb-3">Posisikan wajah Anda di dalam lingkaran panduan untuk verifikasi biometrik cepat.</p>
+
+      <div class="mb-3 text-left">
+        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Mata Pelajaran Sesi Daring</label>
+        <select id="daring-course-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500"></select>
+      </div>
+
+      <div class="relative w-full aspect-4/3 rounded-2xl overflow-hidden bg-slate-950 border-2 border-slate-800 shadow-inner flex items-center justify-center mb-4">
+        <video id="daring-video" playsinline autoplay muted class="w-full h-full object-cover transform -scale-x-100"></video>
+        <div id="daring-guide-oval" class="face-guide-oval"></div>
+
+        <div id="daring-countdown-box" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/60 backdrop-blur-2xs hidden">
+          <div class="w-20 h-20 rounded-full border-4 border-amber-400 border-t-emerald-400 flex items-center justify-center text-white text-3xl font-black shadow-2xl">
+            <span id="daring-countdown-num">1</span>
+          </div>
+          <span class="text-xs font-bold text-white mt-3 bg-black/60 px-3 py-1 rounded-full">Memverifikasi Foto Audit...</span>
+        </div>
+
+        <div id="daring-flash-overlay" class="absolute inset-0 bg-white transition-opacity duration-300 opacity-0 pointer-events-none"></div>
+      </div>
+
+      <div id="daring-ai-status-box" class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs flex items-center justify-center gap-2 mb-2">
+        <span id="daring-status-icon">⏳</span>
+        <span id="daring-status-text" class="font-bold text-slate-700">Menghubungkan kamera &amp; model AI...</span>
+      </div>
+
+      <div id="daring-location-badge" class="p-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-800 font-semibold flex items-center justify-center gap-1.5 mb-3">
+        <span>📍</span> <span id="daring-location-text">Mendeteksi lokasi GPS presensi...</span>
+      </div>
+
+      <a id="btn-go-daftar-wajah" href="daftar.html" class="hidden w-full mb-3 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition flex items-center justify-center gap-2 shadow-sm">
+        <span>👤</span> Daftarkan Wajah Biometrik Sekarang →
+      </a>
+
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="closeDaringAttendanceModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100 transition cursor-pointer">Batal</button>
+        <button id="btn-restart-daring-cam" type="button" onclick="startDaringVerification()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer">
+          <span>🔄</span> Ulangi Kamera
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 mt-12">
+    <div class="max-w-6xl mx-auto px-4">
+      Sistem Presensi Anti-Tipsen &amp; Portal Siswa • SMAN 9 JENEPONTO
+    </div>
+  </footer>
+
+  <script>
+    let currentStudent = null;
+    let uploadedBase64 = '';
+    let uploadedFileName = '';
+    let studentCoursesList = [
+      { kode_matkul: 'FIS12', nama_matkul: 'Fisika', kelas: 'XII IPA 1', hari: 'Kamis', jam_mulai: '07:30', jam_selesai: '09:00', ruang: 'R. XII-1' },
+      { kode_matkul: 'MAT12', nama_matkul: 'Matematika Wajib', kelas: 'XII IPA 1', hari: 'Senin', jam_mulai: '07:30', jam_selesai: '09:45', ruang: 'R. XII-1' },
+      { kode_matkul: 'INF12', nama_matkul: 'Informatika', kelas: 'XII IPA 2', hari: 'Rabu', jam_mulai: '10:00', jam_selesai: '11:30', ruang: 'Lab Komputer' }
+    ];
+
+    function getLocalTodayDate() {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    }
+
+    function getLocalTimeString() {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      const map = {};
+      parts.forEach(p => { map[p.type] = p.value; });
+      return `${map.hour || '00'}:${map.minute || '00'}:${map.second || '00'}`;
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('modal-tanggal').value = getLocalTodayDate();
+
+      const rawSession = localStorage.getItem('ui_sso_session');
+      if (rawSession) {
+        try {
+          const sess = JSON.parse(rawSession);
+          if ((sess.role === 'siswa' || sess.role === 'mahasiswa') && sess.user) {
+            currentStudent = sess.user;
+          }
+        } catch (e) {}
+      }
+
+      if (!currentStudent) {
+        window.location.href = 'sso.html?role=siswa&redirect=mahasiswa.html';
+        return;
+      }
+
+      const nisVal = currentStudent.nis || currentStudent.nim || '';
+      currentStudent.nis = nisVal;
+      currentStudent.nim = nisVal;
+
+      applyStudentInfo(currentStudent);
+
+      if (nisVal && nisVal !== 'Belum Terdaftar') {
+        await Promise.all([
+          loadStudentData(nisVal),
+          checkDaringSessionStatus(),
+          initStudentLocationWidget()
+        ]);
+      } else {
+        renderCourseStats([
+          {
+            kode_matkul: 'FIS12',
+            nama_matkul: 'Fisika (XII IPA 1)',
+            total_pertemuan_semester: 16,
+            sesi_terlaksana: 0,
+            hadir: 0,
+            terlambat: 0,
+            izin_sakit: 0,
+            persentase: 100,
+            syarat_uas: 'Status: Siap Mengikuti Pelajaran',
+            status_badge: 'bg-blue-100 text-blue-800'
+          }
+        ]);
+        renderAttendanceRecords([]);
+        renderLeaveRequests([]);
+        await Promise.all([checkDaringSessionStatus(), initStudentLocationWidget()]);
+      }
+    });
+
+    const DEFAULT_WA_AVATAR = "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23dfe5e7%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2246%22%20r%3D%2222%22%20fill%3D%22%23ffffff%22%2F%3E%3Cpath%20d%3D%22M22%20128c0-23.2%2018.8-40%2042-40s42%2016.8%2042%2040z%22%20fill%3D%22%23ffffff%22%2F%3E%3C%2Fsvg%3E";
+
+    function isValidCustomAvatar(url) {
+      if (!url || typeof url !== 'string') return false;
+      const trimmed = url.trim();
+      return Boolean(trimmed && !trimmed.includes('images.unsplash.com'));
+    }
+
+    function renderStudentAvatar(photoUrl) {
+      const img = document.getElementById('mhs-avatar');
+      const resetBtn = document.getElementById('btn-reset-avatar');
+      const uploadLbl = document.getElementById('lbl-upload-avatar');
+      if (!img) return;
+      if (isValidCustomAvatar(photoUrl)) {
+        img.src = photoUrl;
+        if (resetBtn) resetBtn.classList.remove('hidden');
+        if (uploadLbl) uploadLbl.textContent = 'Ganti Foto Profil';
+      } else {
+        img.src = DEFAULT_WA_AVATAR;
+        if (resetBtn) resetBtn.classList.add('hidden');
+        if (uploadLbl) uploadLbl.textContent = 'Upload Foto Profil';
+      }
+    }
+
+    function triggerAvatarUpload() {
+      const input = document.getElementById('input-upload-avatar');
+      if (input) input.click();
+    }
+
+    async function syncStudentAvatarToBackend(nis, payload) {
+      try {
+        const res = await window.supabaseService.apiFetch('mahasiswa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        return Boolean(res && res.ok);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function updateLocalAvatarCaches(nis, newPhotoUrl) {
+      try {
+        if (newPhotoUrl) {
+          localStorage.setItem(`ui_mhs_avatar_${nis}`, newPhotoUrl);
+        } else {
+          localStorage.removeItem(`ui_mhs_avatar_${nis}`);
+        }
+        const rawSess = localStorage.getItem('ui_sso_session');
+        if (rawSess) {
+          const sess = JSON.parse(rawSess);
+          if (sess && sess.user) {
+            sess.user.photo_url = newPhotoUrl || '';
+            sess.user.foto_url = newPhotoUrl || '';
+            localStorage.setItem('ui_sso_session', JSON.stringify(sess));
+          }
+        }
+        const rawList = localStorage.getItem('smart_absensi_local_mahasiswa');
+        if (rawList) {
+          const list = JSON.parse(rawList);
+          const idx = list.findIndex(m => (m.nis || m.nim) === nis);
+          if (idx >= 0) {
+            list[idx].photo_url = newPhotoUrl || '';
+            list[idx].foto_url = newPhotoUrl || '';
+            localStorage.setItem('smart_absensi_local_mahasiswa', JSON.stringify(list));
+          }
+        }
+      } catch (e) {}
+    }
+
+    function handleAvatarFileChange(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file || !currentStudent) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Pilih file gambar (JPG, PNG, atau WebP).', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = async () => {
+          const maxSize = 240;
+          let w = img.width;
+          let h = img.height;
+          if (w > h && w > maxSize) {
+            h = Math.round((h * maxSize) / w);
+            w = maxSize;
+          } else if (h >= w && h > maxSize) {
+            w = Math.round((w * maxSize) / h);
+            h = maxSize;
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+          currentStudent.photo_url = compressedDataUrl;
+          currentStudent.foto_url = compressedDataUrl;
+          renderStudentAvatar(compressedDataUrl);
+          updateLocalAvatarCaches(currentStudent.nis, compressedDataUrl);
+
+          syncStudentAvatarToBackend(currentStudent.nis, {
+            nim: currentStudent.nis,
+            nis: currentStudent.nis,
+            nisn: currentStudent.nisn,
+            nama: currentStudent.nama,
+            email: currentStudent.email,
+            jurusan: currentStudent.jurusan || currentStudent.prodi || 'XII IPA 1',
+            photo_url: compressedDataUrl
+          });
+
+          showToast('✅ Foto profil berhasil diperbarui!', 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    async function resetAvatarToDefault() {
+      if (!currentStudent) return;
+      currentStudent.photo_url = '';
+      currentStudent.foto_url = '';
+      renderStudentAvatar('');
+      updateLocalAvatarCaches(currentStudent.nis, '');
+
+      await syncStudentAvatarToBackend(currentStudent.nis, {
+        nim: currentStudent.nis,
+        nis: currentStudent.nis,
+        nama: currentStudent.nama,
+        email: currentStudent.email,
+        jurusan: currentStudent.jurusan || currentStudent.prodi || 'XII IPA 1',
+        remove_photo: true
+      });
+
+      showToast('Foto profil dikembalikan ke avatar default.', 'info');
+    }
+
+    function applyStudentInfo(stu) {
+      const nisVal = stu.nis || stu.nim || '-';
+      document.getElementById('header-student-name').textContent = stu.nama;
+      document.getElementById('header-student-nim').textContent = `NIS ${nisVal}`;
+      document.getElementById('mhs-nama').textContent = stu.nama;
+      document.getElementById('mhs-nim').textContent = nisVal;
+      document.getElementById('mhs-nisn').textContent = stu.nisn || stu.password || '-';
+      document.getElementById('mhs-email').textContent = stu.email || `${nisVal}@sman.sch.id`;
+      if (stu.jurusan || stu.prodi) document.getElementById('mhs-jurusan').textContent = stu.jurusan || stu.prodi;
+
+      const localAvatar = nisVal ? localStorage.getItem(`ui_mhs_avatar_${nisVal}`) : '';
+      const candidatePhoto = isValidCustomAvatar(localAvatar)
+        ? localAvatar
+        : (isValidCustomAvatar(stu.photo_url) ? stu.photo_url : (isValidCustomAvatar(stu.foto_url) ? stu.foto_url : ''));
+      renderStudentAvatar(candidatePhoto);
+
+      if (nisVal && window.supabaseService) {
+        window.supabaseService.apiFetch('mahasiswa', {}, `_t=${Date.now()}`)
+          .then(r => (r && r.ok) ? r.json() : null)
+          .then(list => {
+            if (!Array.isArray(list)) return;
+            const found = list.find(m => (m.nis || m.nim) === nisVal);
+            if (found) {
+              const descData = found.faceDescriptor || found.descriptor;
+              if (Array.isArray(descData) && descData.length === 128) {
+                currentStudent.faceDescriptor = descData;
+                currentStudent.descriptor = descData;
+              }
+              const serverPhoto = isValidCustomAvatar(found.photo_url) ? found.photo_url : (isValidCustomAvatar(found.foto_url) ? found.foto_url : '');
+              if (serverPhoto) {
+                renderStudentAvatar(serverPhoto);
+                updateLocalAvatarCaches(nisVal, serverPhoto);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
+    async function loadStudentData(nis) {
+      if (!nis) return;
+
+      if (window.supabaseService) {
+        try {
+          const syncData = await window.supabaseService.getMahasiswaRiwayat(nis);
+          if (syncData && (syncData.records || syncData.leave_requests)) {
+            if (Array.isArray(syncData.courses) && syncData.courses.length > 0) {
+              studentCoursesList = syncData.courses;
+            }
+            renderCourseStats(syncData.course_stats);
+            renderAttendanceRecords(syncData.records);
+            renderLeaveRequests(syncData.leave_requests);
+            return;
+          }
+        } catch (supErr) {}
+      }
+
+      try {
+        const rawAtt = localStorage.getItem('smart_absensi_local_kehadiran');
+        const allAtt = rawAtt ? JSON.parse(rawAtt) : [];
+        const stuRecords = allAtt.filter(k => (k.nis || k.nim) === nis);
+
+        const rawIzin = localStorage.getItem('smart_absensi_local_izin');
+        const allIzin = rawIzin ? JSON.parse(rawIzin) : [];
+        const stuIzin = allIzin.filter(i => (i.nis || i.nim) === nis);
+
+        const hadirCount = stuRecords.filter(r => r.status === 'Hadir' || r.status === 'Terlambat').length;
+        const approvedIzin = stuIzin.filter(i => i.status === 'approved').length;
+        const sesiTerlaksana = Math.max(hadirCount + approvedIzin, 0);
+        const persentase = sesiTerlaksana > 0 ? Math.min(100, Math.round(((hadirCount + approvedIzin) / sesiTerlaksana) * 100)) : 0;
+
+        renderCourseStats([
+          {
+            kode_matkul: 'FIS12',
+            nama_matkul: 'Fisika (XII IPA 1)',
+            total_pertemuan_semester: 16,
+            sesi_terlaksana: sesiTerlaksana,
+            hadir: hadirCount,
+            terlambat: stuRecords.filter(r => r.status === 'Terlambat').length,
+            izin_sakit: stuIzin.length,
+            persentase,
+            syarat_uas: sesiTerlaksana === 0 ? 'Status: Belum Ada Sesi Kelas' : (persentase >= 80 ? 'Status: Memenuhi Syarat Ujian Akhir (≥80%)' : 'Status: Belum Memenuhi Syarat Ujian (<80%)'),
+            status_badge: sesiTerlaksana === 0 ? 'bg-slate-100 text-slate-700' : (persentase >= 80 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')
+          }
+        ]);
+        renderAttendanceRecords(stuRecords);
+        renderLeaveRequests(stuIzin);
+      } catch (e) {}
+    }
+
+    function renderCourseStats(stats) {
+      const container = document.getElementById('course-cards-container');
+      if (!stats || stats.length === 0) {
+        container.innerHTML = '<div class="col-span-2 text-slate-400 text-xs p-4">Tidak ada data mata pelajaran.</div>';
+        return;
+      }
+
+      container.innerHTML = stats.map(s => `
+        <div class="bg-white rounded-2xl p-5 border ${s.persentase >= 80 || s.sesi_terlaksana === 0 ? 'border-slate-200' : 'border-rose-200 bg-rose-50/20'} shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-bold text-[11px] border border-slate-200">
+                ${s.kode_matkul}
+              </span>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${s.status_badge}">
+                ${s.syarat_uas}
+              </span>
+            </div>
+
+            <h4 class="font-bold text-slate-900 text-sm mb-3">${s.nama_matkul}</h4>
+
+            <div class="mb-3">
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="text-slate-500 font-medium">Tingkat Kehadiran</span>
+                <span class="font-extrabold text-slate-900 text-sm">${s.persentase}%</span>
+              </div>
+              <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500 ${s.persentase >= 80 || s.sesi_terlaksana === 0 ? 'bg-emerald-500' : 'bg-rose-500'}" style="width: ${Math.min(100, s.persentase)}%"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 pt-3 border-t border-slate-100 text-center">
+              <div class="p-1.5 rounded-lg bg-slate-50">
+                <span class="block text-[10px] text-slate-400 uppercase font-bold">Total Sesi</span>
+                <span class="font-extrabold text-slate-800 text-xs">${s.sesi_terlaksana}</span>
+              </div>
+              <div class="p-1.5 rounded-lg bg-emerald-50">
+                <span class="block text-[10px] text-emerald-600 uppercase font-bold">Hadir</span>
+                <span class="font-extrabold text-emerald-700 text-xs">${s.hadir}</span>
+              </div>
+              <div class="p-1.5 rounded-lg bg-amber-50">
+                <span class="block text-[10px] text-amber-600 uppercase font-bold">Terlambat</span>
+                <span class="font-extrabold text-amber-700 text-xs">${s.terlambat}</span>
+              </div>
+              <div class="p-1.5 rounded-lg bg-blue-50">
+                <span class="block text-[10px] text-blue-600 uppercase font-bold">Izin/Sakit</span>
+                <span class="font-extrabold text-blue-700 text-xs">${s.izin_sakit}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateTodayAttendanceBadge(records) {
+      const badge = document.getElementById('today-attendance-badge');
+      const today = getLocalTodayDate();
+      const todayRecs = (records || []).filter(r => r.tanggal === today);
+
+      if (badge) {
+        if (todayRecs.length > 0) {
+          const summaryText = todayRecs.length === 1
+            ? `${todayRecs[0].kode_matkul || 'Mapel'}: ${todayRecs[0].status} • ${(todayRecs[0].waktu || '').slice(0, 5)} WIB`
+            : `${todayRecs.length} Mata Pelajaran Hari Ini`;
+          badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200';
+          badge.textContent = `✅ Sudah Presensi Hari Ini (${summaryText})`;
+        } else {
+          badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200';
+          badge.textContent = '⏳ Belum Presensi Hari Ini';
+        }
+      }
+    }
+
+    function renderAttendanceRecords(records) {
+      updateTodayAttendanceBadge(records);
+      const tbody = document.getElementById('attendance-table-body');
+      const countBadge = document.getElementById('total-logs-count');
+
+      if (!records || records.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" class="py-8 text-center text-slate-400">
+              Belum ada riwayat kehadiran tercatat untuk akun Anda.
+            </td>
+          </tr>
+        `;
+        countBadge.textContent = '0 Catatan';
+        return;
+      }
+
+      countBadge.textContent = `${records.length} Catatan`;
+
+      tbody.innerHTML = records.map(r => {
+        let statusBadge = 'bg-emerald-100 text-emerald-800';
+        if (r.status === 'Terlambat') statusBadge = 'bg-amber-100 text-amber-800';
+        else if (r.status === 'Izin') statusBadge = 'bg-blue-100 text-blue-800';
+        else if (r.status === 'Sakit') statusBadge = 'bg-purple-100 text-purple-800';
+
+        const proofPhoto = r.foto_audit || r.photo_url || '';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-medium text-slate-900">
+              <div>${r.tanggal}</div>
+              <div class="text-[11px] text-slate-400 font-mono">${r.waktu} WIB</div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="font-bold text-slate-800">${r.kode_matkul}</span>
+              <div class="text-[11px] text-slate-500">${r.nama_matkul}</div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${statusBadge}">
+                ${r.status}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-slate-600">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span>${r.metode || 'Biometrik Wajah'}</span>
+                ${proofPhoto ? `<a href="${proofPhoto}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-bold hover:bg-sky-100">📸 Foto Bukti</a>` : ''}
+              </div>
+              ${r.lokasi_label ? `<div class="text-[10px] ${r.indikasi_fake_gps ? 'text-rose-600' : 'text-sky-700'} font-semibold mt-0.5">${r.indikasi_fake_gps ? '🚨 Pola GPS Mencurigakan' : '📍'} ${r.status_lokasi || ''} (${r.lokasi_label})</div>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderLeaveRequests(requests) {
+      const container = document.getElementById('leave-requests-container');
+      if (!requests || requests.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 text-slate-400 text-xs">
+            Belum ada pengajuan izin atau sakit.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = requests.map(req => {
+        let badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Menunggu Review</span>';
+        if (req.status === 'approved') {
+          badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">✅ Disetujui Guru</span>';
+        } else if (req.status === 'rejected') {
+          badge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">❌ Ditolak</span>';
+        }
+
+        return `
+          <div class="pt-3.5 first:pt-0">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-slate-900 text-xs">${req.kode_matkul} • ${req.tanggal}</span>
+              ${badge}
+            </div>
+            <p class="text-xs text-slate-700 font-medium mb-1.5">${req.alasan}</p>
+
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span class="flex items-center gap-1">
+                <span>📎</span> ${req.file_name || 'Dokumen Terlampir'}
+              </span>
+              <span>Kategori: <strong>${req.jenis}</strong></span>
+            </div>
+
+            ${req.catatan_dosen ? `
+              <div class="mt-2 p-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                <span class="font-bold text-slate-700">Catatan Guru:</span> ${req.catatan_dosen}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function refreshStudentCourseList() {
+      try {
+        const res = await window.supabaseService.apiFetch('dosen/jadwal');
+        if (res && res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.jadwal) && data.jadwal.length > 0) {
+            studentCoursesList = data.jadwal;
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function openUploadModal() {
+      await refreshStudentCourseList();
+      const select = document.getElementById('modal-matkul');
+      if (select && studentCoursesList.length > 0) {
+        select.innerHTML = studentCoursesList.map(c => {
+          const jam = c.jam || (c.jam_mulai && c.jam_selesai ? `${c.jam_mulai} - ${c.jam_selesai} WIB` : '07:30 - 09:00 WIB');
+          return `<option value="${c.kode_matkul}">[${c.kode_matkul}] ${c.nama_matkul}${c.kelas ? ' - ' + c.kelas : ''} (${c.hari || 'Senin'}, ${jam} | ${c.ruang || 'R. XII-1'})</option>`;
+        }).join('');
+      }
+      document.getElementById('modal-upload-izin').classList.remove('hidden');
+    }
+
+    function closeUploadModal() {
+      document.getElementById('modal-upload-izin').classList.add('hidden');
+    }
+
+    document.getElementById('modal-file').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      uploadedFileName = file.name;
+      document.getElementById('file-preview-name').textContent = file.name;
+      document.getElementById('file-preview-box').classList.remove('hidden');
+      const reader = new FileReader();
+      reader.onload = () => { uploadedBase64 = reader.result; };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('form-upload-izin').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const selectedKode = document.getElementById('modal-matkul').value || 'FIS12';
+      const selectedCourse = studentCoursesList.find(c => c.kode_matkul === selectedKode);
+      const selectedNamaMatkul = selectedCourse ? selectedCourse.nama_matkul : selectedKode;
+      const tanggal = document.getElementById('modal-tanggal').value;
+      const jenis = document.getElementById('modal-jenis').value;
+      const alasan = document.getElementById('modal-alasan').value.trim();
+
+      const btn = document.getElementById('btn-submit-izin');
+      btn.disabled = true;
+      btn.textContent = 'Mengunggah ke Guru...';
+
+      const finalFileUrl = uploadedBase64 || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="100%" height="100%" fill="%23f8fafc"/><text x="150" y="100" font-size="14" font-weight="bold" text-anchor="middle" fill="%230f172a">SURAT KETERANGAN RESMI</text></svg>';
+      const finalFileName = uploadedFileName || `Surat_${jenis}_${currentStudent.nama.replace(/\s+/g, '_')}.pdf`;
+
+      const izinPayload = {
+        id: 'izin-' + Date.now(),
+        nim: currentStudent.nis,
+        nis: currentStudent.nis,
+        nama: currentStudent.nama,
+        nama_mahasiswa: currentStudent.nama,
+        kode_matkul: selectedKode,
+        nama_matkul: selectedNamaMatkul,
+        kelas: selectedCourse ? (selectedCourse.kelas || 'XII IPA 1') : 'XII IPA 1',
+        tanggal,
+        jenis,
+        alasan,
+        file_url: finalFileUrl,
+        file_name: finalFileName,
+        status: 'pending',
+        submitted_at: new Date().toISOString()
+      };
+
+      try {
+        await window.supabaseService.insertPengajuanIzin(izinPayload);
+        showToast('✅ Surat izin berhasil dikirim ke Guru!', 'success');
+        closeUploadModal();
+        await loadStudentData(currentStudent.nis);
+      } catch (err) {
+        showToast('Gagal mengirim: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Kirim Pengajuan ke Guru';
+      }
+    });
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const bgColors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl font-bold text-xs flex items-center gap-2 transform transition-all duration-300 opacity-0 translate-y-2 ${bgColors[type] || bgColors.info}`;
+      toast.innerHTML = `<span>${type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️'}</span> <span>${message}</span>`;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 350);
+      }, 3500);
+    }
+
+    function handleLogout() {
+      localStorage.removeItem('ui_sso_session');
+      window.location.href = 'sso.html';
+    }
+
+    // ================= Sesi Daring & Webcam Mandiri AI =================
+    let daringStream = null;
+    let daringDetectInterval = null;
+    let daringCountdownTimer = null;
+    let isVerifyingDaring = false;
+    let isDaringSuccess = false;
+    let isDaringModeActive = false;
+    let activeDaringSessions = [];
+
+    function playChimeSound() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.45);
+      } catch(e) {}
+    }
+
+    function updateDaringUI(isDaring) {
+      isDaringModeActive = Boolean(isDaring);
+      const banner = document.getElementById('banner-daring-alert');
+      const bannerCourse = document.getElementById('banner-daring-course-name');
+      const btn = document.getElementById('btn-trigger-daring');
+
+      if (bannerCourse && activeDaringSessions.length > 0) {
+        bannerCourse.textContent = activeDaringSessions
+          .map(s => `[${s.kode_matkul}] ${s.nama_matkul || s.kode_matkul}`)
+          .join(' • ');
+      }
+
+      if (banner) {
+        if (isDaringModeActive) banner.classList.remove('hidden');
+        else banner.classList.add('hidden');
+      }
+
+      if (btn) {
+        if (isDaringModeActive) {
+          btn.disabled = false;
+          btn.className = 'flex-1 md:flex-none px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-black text-xs transition shadow-md shadow-sky-600/25 flex items-center justify-center gap-2 cursor-pointer';
+          btn.title = 'Lakukan verifikasi wajah lewat kamera depan untuk pelajaran daring';
+          btn.innerHTML = '<span>📸</span> Presensi Mandiri (Daring)';
+        } else {
+          btn.disabled = true;
+          btn.className = 'flex-1 md:flex-none px-4 py-2.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs transition flex items-center justify-center gap-2 cursor-not-allowed border border-slate-300';
+          btn.title = 'Menunggu guru mengaktifkan Mode Daring di dasbor guru';
+          btn.innerHTML = '<span>🔒</span> Presensi Mandiri (Daring Belum Aktif)';
+        }
+      }
+    }
+
+    async function checkDaringSessionStatus() {
+      let resolvedFromServer = false;
+      let isDaring = false;
+
+      try {
+        const res = await window.supabaseService.apiFetch('sesi/aktif', {}, `_t=${Date.now()}`);
+        if (res && res.ok) {
+          const data = await res.json();
+          resolvedFromServer = true;
+          const list = Array.isArray(data.activeSessions)
+            ? data.activeSessions
+            : (data.activeSession ? [data.activeSession] : []);
+          activeDaringSessions = list.filter(s => s && s.status === 'aktif' && s.mode === 'daring');
+          isDaring = activeDaringSessions.length > 0;
+        }
+      } catch (e) {}
+
+      if (resolvedFromServer) {
+        localStorage.setItem('active_class_mode', isDaring ? 'daring' : 'luring');
+      } else {
+        isDaring = localStorage.getItem('active_class_mode') === 'daring';
+      }
+
+      updateDaringUI(isDaring);
+      return isDaring;
+    }
+
+    async function openDaringAttendanceModal() {
+      if (!currentStudent) {
+        showToast('Data siswa belum dimuat.', 'error');
+        return;
+      }
+
+      const activeDaring = await checkDaringSessionStatus();
+      if (!activeDaring) {
+        showToast('⛔ Presensi mandiri belum dibuka. Guru belum mengaktifkan Mode Daring.', 'error');
+        return;
+      }
+
+      const daringCourseSel = document.getElementById('daring-course-select');
+      if (daringCourseSel && activeDaringSessions.length > 0) {
+        daringCourseSel.innerHTML = activeDaringSessions.map(s =>
+          `<option value="${s.kode_matkul}">[${s.kode_matkul}] ${s.nama_matkul || s.kode_matkul}</option>`
+        ).join('');
+      }
+
+      isVerifyingDaring = false;
+      isDaringSuccess = false;
+      document.getElementById('modal-presensi-daring').classList.remove('hidden');
+      refreshStudentLocation(false);
+      await startDaringVerification();
+    }
+
+    function closeDaringAttendanceModal() {
+      stopDaringCamera();
+      document.getElementById('modal-presensi-daring').classList.add('hidden');
+      document.getElementById('daring-countdown-box').classList.add('hidden');
+    }
+
+    function stopDaringCamera() {
+      if (daringDetectInterval) {
+        clearInterval(daringDetectInterval);
+        daringDetectInterval = null;
+      }
+      if (daringCountdownTimer) {
+        clearInterval(daringCountdownTimer);
+        daringCountdownTimer = null;
+      }
+      if (daringStream) {
+        daringStream.getTracks().forEach(t => t.stop());
+        daringStream = null;
+      }
+      const videoEl = document.getElementById('daring-video');
+      if (videoEl) videoEl.srcObject = null;
+    }
+
+    function calcEAR(eyePts) {
+      if (!eyePts || eyePts.length < 6) return 0.3;
+      const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const v1 = dist(eyePts[1], eyePts[5]);
+      const v2 = dist(eyePts[2], eyePts[4]);
+      const h = dist(eyePts[0], eyePts[3]) || 1;
+      return (v1 + v2) / (2.0 * h);
+    }
+
+    async function fetchEnrolledDescriptorForStudent(nis) {
+      if (currentStudent) {
+        const localRaw = currentStudent.faceDescriptor || currentStudent.descriptor;
+        if (Array.isArray(localRaw) && localRaw.length === 128) return new Float32Array(localRaw);
+      }
+      if (window.supabaseService) {
+        try {
+          const all = await window.supabaseService.getAllMahasiswa();
+          const found = all.find(m => (m.nis || m.nim) === nis);
+          if (found) {
+            const d = found.faceDescriptor || found.descriptor;
+            if (Array.isArray(d) && d.length === 128) {
+              currentStudent.faceDescriptor = d;
+              return new Float32Array(d);
+            }
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    async function startDaringVerification() {
+      stopDaringCamera();
+      isVerifyingDaring = false;
+      isDaringSuccess = false;
+
+      const statusIcon = document.getElementById('daring-status-icon');
+      const statusText = document.getElementById('daring-status-text');
+      const guideOval = document.getElementById('daring-guide-oval');
+      const videoEl = document.getElementById('daring-video');
+      const countdownBox = document.getElementById('daring-countdown-box');
+      const countdownNum = document.getElementById('daring-countdown-num');
+      const enrollBtn = document.getElementById('btn-go-daftar-wajah');
+
+      if (enrollBtn) enrollBtn.classList.add('hidden');
+      guideOval.className = 'face-guide-oval';
+      countdownBox.classList.add('hidden');
+      statusIcon.textContent = '⏳';
+      statusText.textContent = 'Menyiapkan biometrik, kamera & AI secara paralel...';
+
+      try {
+        // Run descriptor lookup, webcam stream & AI model loading in parallel
+        const [enrolledDescriptor, stream] = await Promise.all([
+          fetchEnrolledDescriptorForStudent(currentStudent.nis),
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          }),
+          window.faceService ? window.faceService.loadModels() : Promise.resolve(true)
+        ]);
+
+        if (!enrolledDescriptor) {
+          stream.getTracks().forEach(t => t.stop());
+          guideOval.className = 'face-guide-oval warning';
+          statusIcon.textContent = '⚠️';
+          statusText.textContent = 'Wajah biometrik Anda belum terdaftar! Daftar dulu lewat menu Daftar / Update Wajah.';
+          if (enrollBtn) enrollBtn.classList.remove('hidden');
+          showToast('Wajah belum terdaftar. Silakan daftarkan wajah terlebih dahulu.', 'error');
+          return;
+        }
+
+        daringStream = stream;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        if (videoEl.readyState < 2) {
+          await new Promise(resolve => {
+            videoEl.addEventListener('loadeddata', resolve, { once: true });
+            setTimeout(resolve, 1000);
+          });
+        }
+
+        statusIcon.textContent = '🔍';
+        statusText.textContent = `Mencari wajah ${currentStudent.nama}... Posisikan di tengah oval.`;
+
+        let baselineNose = null;
+        let baselineEar = null;
+        let liveMotionSamples = 0;
+        let faceMatchStreak = 0;
+        let capturedLiveSnapshot = null;
+        let isDetectingFrame = false;
+
+        const snapLiveFrame = () => {
+          try {
+            if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return null;
+            const c = document.createElement('canvas');
+            const scale = Math.min(1, 320 / videoEl.videoWidth);
+            c.width = Math.round(videoEl.videoWidth * scale);
+            c.height = Math.round(videoEl.videoHeight * scale);
+            const ctx = c.getContext('2d');
+            ctx.save();
+            ctx.translate(c.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(videoEl, 0, 0, c.width, c.height);
+            ctx.restore();
+
+            const imgData = ctx.getImageData(0, 0, c.width, c.height).data;
+            let sum = 0;
+            let samples = 0;
+            for (let i = 0; i < imgData.length; i += 64) {
+              sum += imgData[i] + imgData[i + 1] + imgData[i + 2];
+              samples += 3;
+            }
+            if ((samples > 0 ? sum / samples : 0) < 10) return null;
+            return c.toDataURL('image/jpeg', 0.70);
+          } catch (e) {
+            return null;
+          }
+        };
+
+        daringDetectInterval = setInterval(async () => {
+          if (isDaringSuccess || isVerifyingDaring || isDetectingFrame) return;
+          if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+
+          isDetectingFrame = true;
+          try {
+            const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.50 });
+            const detection = await faceapi.detectSingleFace(videoEl, options).withFaceLandmarks().withFaceDescriptor();
+
+            if (!detection) {
+              faceMatchStreak = 0;
+              guideOval.className = 'face-guide-oval';
+              statusIcon.textContent = '🔍';
+              statusText.textContent = 'Wajah tidak terdeteksi. Pastikan pencahayaan cukup.';
+              return;
+            }
+
+            const distance = faceapi.euclideanDistance(detection.descriptor, enrolledDescriptor);
+            if (distance > 0.43) {
+              faceMatchStreak = 0;
+              liveMotionSamples = 0;
+              guideOval.className = 'face-guide-oval warning';
+              statusIcon.textContent = '❌';
+              statusText.textContent = `Wajah tidak cocok dengan akun ${currentStudent.nama}! (Terdeteksi orang berbeda)`;
+              return;
+            }
+
+            faceMatchStreak++;
+            const conf = Math.round(Math.max(70, Math.min(99.5, (1 - distance / 0.72) * 100)) * 10) / 10;
+
+            const goodSnap = snapLiveFrame();
+            if (goodSnap) capturedLiveSnapshot = goodSnap;
+
+            const leftEar = calcEAR(detection.landmarks.getLeftEye());
+            const rightEar = calcEAR(detection.landmarks.getRightEye());
+            const avgEar = (leftEar + rightEar) / 2;
+            const nosePts = detection.landmarks.getNose();
+            const noseTip = nosePts[3] || nosePts[0];
+            const boxWidth = detection.detection.box.width || 150;
+            const normNose = { x: noseTip.x / boxWidth, y: noseTip.y / boxWidth };
+
+            if (baselineEar === null) baselineEar = avgEar;
+            if (!baselineNose) baselineNose = normNose;
+
+            const earDiff = baselineEar - avgEar;
+            const noseShift = Math.hypot(normNose.x - baselineNose.x, normNose.y - baselineNose.y);
+
+            if (avgEar < 0.235 || earDiff > 0.032 || noseShift > 0.025) {
+              liveMotionSamples += 2;
+            } else if (noseShift > 0.008 || Math.abs(earDiff) > 0.008) {
+              liveMotionSamples += 1;
+            }
+
+            if (faceMatchStreak < 2 || liveMotionSamples < 2) {
+              guideOval.className = 'face-guide-oval detected';
+              statusIcon.textContent = '👀';
+              statusText.textContent = `Wajah cocok (${conf}%)! Kedipkan mata atau gerakkan sedikit kepala...`;
+              return;
+            }
+
+            if (isVerifyingDaring) return;
+            isVerifyingDaring = true;
+            if (daringDetectInterval) {
+              clearInterval(daringDetectInterval);
+              daringDetectInterval = null;
+            }
+
+            guideOval.className = 'face-guide-oval detected';
+            statusIcon.textContent = '✅';
+            statusText.textContent = `Biometrik & Liveness terverifikasi (${conf}%)! Menyimpan...`;
+
+            countdownBox.classList.remove('hidden');
+            countdownNum.textContent = '1';
+
+            setTimeout(async () => {
+              countdownBox.classList.add('hidden');
+              const finalSnap = snapLiveFrame() || capturedLiveSnapshot;
+              await finalizeDaringAttendance(videoEl, detection, conf, finalSnap);
+            }, 800);
+
+          } catch (detErr) {
+          } finally {
+            isDetectingFrame = false;
+          }
+        }, 280);
+
+      } catch (err) {
+        statusIcon.textContent = '❌';
+        statusText.textContent = 'Kamera tidak dapat diakses: ' + err.message;
+        guideOval.className = 'face-guide-oval warning';
+        showToast('Gagal membuka kamera: ' + err.message, 'error');
+      }
+    }
+
+    async function finalizeDaringAttendance(videoEl, detection, matchedConfidence = 98.0, preCapturedSnapshot = null) {
+      if (isDaringSuccess) return;
+      isDaringSuccess = true;
+
+      let snapshotBase64 = preCapturedSnapshot;
+      if (!snapshotBase64 && videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 320 / videoEl.videoWidth);
+        canvas.width = Math.round(videoEl.videoWidth * scale);
+        canvas.height = Math.round(videoEl.videoHeight * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let sum = 0;
+        let samples = 0;
+        for (let i = 0; i < imgData.length; i += 64) {
+          sum += imgData[i] + imgData[i + 1] + imgData[i + 2];
+          samples += 3;
+        }
+        if (samples > 0 && (sum / samples) >= 10) {
+          snapshotBase64 = canvas.toDataURL('image/jpeg', 0.70);
+        }
+      }
+
+      stopDaringCamera();
+
+      const flash = document.getElementById('daring-flash-overlay');
+      if (flash) {
+        flash.classList.remove('opacity-0');
+        setTimeout(() => flash.classList.add('opacity-0'), 200);
+      }
+
+      playChimeSound();
+
+      const today = getLocalTodayDate();
+      const nowTime = getLocalTimeString();
+      const daringCourseSel = document.getElementById('daring-course-select');
+      const selectedKode = (daringCourseSel && daringCourseSel.value)
+        || (activeDaringSessions[0] && activeDaringSessions[0].kode_matkul)
+        || 'FIS12';
+      const selectedSess = activeDaringSessions.find(s => s.kode_matkul === selectedKode)
+        || studentCoursesList.find(c => c.kode_matkul === selectedKode);
+
+      const stuLoc = latestStudentLocRes || {};
+      const attPayload = {
+        id: 'att-' + Date.now() + '-' + Math.floor(Math.random() * 900 + 100),
+        nim: currentStudent.nis,
+        nis: currentStudent.nis,
+        nama: currentStudent.nama,
+        status: 'Hadir',
+        confidence: matchedConfidence,
+        waktu: nowTime,
+        tanggal: today,
+        kode_matkul: selectedKode,
+        nama_matkul: (selectedSess && selectedSess.nama_matkul) ? selectedSess.nama_matkul : selectedKode,
+        metode: 'Daring / PJJ (Webcam Mandiri)',
+        keterangan: 'Hadir (Daring / Webcam Mandiri)',
+        foto_audit: snapshotBase64 || '',
+        lokasi_lat: stuLoc.lokasi_lat ?? null,
+        lokasi_lng: stuLoc.lokasi_lng ?? null,
+        lokasi_akurasi: stuLoc.lokasi_akurasi ?? null,
+        jarak_meter: stuLoc.jarak_meter ?? null,
+        status_lokasi: stuLoc.status_lokasi || null,
+        lokasi_label: stuLoc.lokasi_label || null,
+        indikasi_fake_gps: Boolean(stuLoc.indikasi_fake_gps),
+        gps_trust_score: stuLoc.gps_trust_score ?? null,
+        gps_flags: stuLoc.gps_flags || [],
+        gps_telemetry: stuLoc.gps_telemetry || null
+      };
+
+      try {
+        await window.supabaseService.insertKehadiran(attPayload);
+
+        showToast('✅ Presensi Daring Berhasil dicatat beserta foto bukti & lokasi!', 'success');
+        closeDaringAttendanceModal();
+        await loadStudentData(currentStudent.nis);
+      } catch (err) {
+        showToast(err.message || 'Gagal mencatat presensi daring.', 'error');
+        closeDaringAttendanceModal();
+        await checkDaringSessionStatus();
+      }
+    }
+
+    // ================= Student GPS & Google Maps Geofence Widget =================
+    let studentMap = null;
+    let studentSchoolMarker = null;
+    let studentUserMarker = null;
+    let studentSchoolCircle = null;
+    let studentSchoolLoc = null;
+    let latestStudentLocRes = null;
+
+    async function initStudentLocationWidget() {
+      if (!window.locationService) return;
+      studentSchoolLoc = await window.locationService.getSchoolLocation(true);
+      if (studentSchoolLoc.lat === null || studentSchoolLoc.lng === null) {
+        try {
+          const found = await window.locationService.searchPlaces('SMAN 9 Jeneponto');
+          if (found.length > 0) {
+            studentSchoolLoc = {
+              ...studentSchoolLoc,
+              nama: found[0].nama || 'SMAN 9 JENEPONTO',
+              alamat: found[0].alamat || '',
+              place_id: found[0].place_id || '',
+              lat: found[0].lat,
+              lng: found[0].lng
+            };
+          }
+        } catch (e) {}
+      }
+
+      document.getElementById('stu-school-name').textContent = studentSchoolLoc.nama || 'SMAN 9 JENEPONTO';
+      document.getElementById('stu-school-addr').textContent = studentSchoolLoc.alamat || 'Koordinat belum disimpan guru (aktifkan di Peta & Lokasi)';
+      document.getElementById('stu-school-radius').textContent = `${studentSchoolLoc.radius_meter || 150} m`;
+
+      await refreshStudentLocation(false);
+    }
+
+    async function refreshStudentLocation(forceFresh = false) {
+      if (!window.locationService) return null;
+      const btn = document.getElementById('btn-check-student-gps');
+      if (forceFresh && btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Mendeteksi GPS...'; }
+
+      try {
+        const res = await window.locationService.captureLocationWithGeofence({ forceFresh });
+        if (studentSchoolLoc && studentSchoolLoc.lat != null && res.lokasi_lat != null && res.jarak_meter == null) {
+          const evalRes = window.locationService.evaluateGeofence(res.lokasi_lat, res.lokasi_lng, studentSchoolLoc);
+          Object.assign(res, evalRes);
+        }
+        latestStudentLocRes = res;
+
+        const distEl = document.getElementById('stu-my-distance');
+        const pillEl = document.getElementById('stu-gps-status-pill');
+        const daringLocText = document.getElementById('daring-location-text');
+
+        if (res.lokasi_lat != null) {
+          if (distEl) distEl.textContent = res.jarak_meter != null ? window.locationService.formatDistance(res.jarak_meter) : 'GPS Aktif';
+          if (pillEl) {
+            const inArea = res.dalam_radius === true;
+            const isFakeFlagged = Boolean(res.indikasi_fake_gps);
+            pillEl.className = `px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-2 flex-wrap ${
+              isFakeFlagged
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : (inArea ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-sky-50 border-sky-200 text-sky-800')
+            }`;
+            const trustBadge = isFakeFlagged
+              ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px]">🚨 Curiga Fake GPS (Skor ${res.gps_trust_score ?? 0})</span>`
+              : `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">🛡️ GPS Valid</span>`;
+            pillEl.innerHTML = `<span>${isFakeFlagged ? '⚠️' : (inArea ? '✅' : '📍')}</span> ${res.status_lokasi} • ${res.lokasi_label} (${res.lokasi_lat.toFixed(5)}, ${res.lokasi_lng.toFixed(5)}) ${trustBadge}`;
+          }
+          if (daringLocText) daringLocText.textContent = `${res.status_lokasi}: ${res.lokasi_label}`;
+        } else {
+          if (distEl) distEl.textContent = 'GPS Nonaktif';
+          if (pillEl) {
+            pillEl.className = 'px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px] flex items-center gap-2';
+            pillEl.innerHTML = `<span>⚠️</span> ${res.gps?.message || 'Izinkan akses lokasi GPS pada browser Anda.'}`;
+          }
+          if (daringLocText) daringLocText.textContent = res.gps?.message || 'GPS belum aktif (opsional untuk PJJ)';
+        }
+
+        await renderStudentMap(res);
+        if (forceFresh && res.lokasi_lat != null) showToast(`📍 Lokasi GPS diperbarui (${res.lokasi_label}).`, 'success');
+        return res;
+      } finally {
+        if (forceFresh && btn) { btn.disabled = false; btn.innerHTML = '<span>📡</span> Cek Lokasi GPS Saya'; }
+      }
+    }
+
+    async function renderStudentMap(locRes) {
+      if (!window.locationService) return;
+      const centerLat = studentSchoolLoc?.lat ?? locRes?.lokasi_lat;
+      const centerLng = studentSchoolLoc?.lng ?? locRes?.lokasi_lng;
+      const placeholder = document.getElementById('student-map-placeholder');
+      const placeholderMsg = document.getElementById('student-map-placeholder-msg');
+
+      if (centerLat == null || centerLng == null) {
+        if (placeholder) placeholder.classList.remove('hidden');
+        if (placeholderMsg) placeholderMsg.textContent = 'Klik "Cek Lokasi GPS Saya" untuk menampilkan posisi Anda di peta.';
+        return;
+      }
+
+      const gmp = await window.locationService.loadGoogleMaps();
+      const extLink = document.getElementById('student-map-ext-link');
+      const mapEl = document.getElementById('student-lokasi-map');
+
+      if (!gmp.ready) {
+        if (placeholder) placeholder.classList.add('hidden');
+        if (mapEl) {
+          const queryCoords = `${Number(centerLat).toFixed(6)},${Number(centerLng).toFixed(6)}`;
+          const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(queryCoords)}&z=16&output=embed`;
+          if (mapEl.dataset.embedCoord !== queryCoords) {
+            mapEl.dataset.embedCoord = queryCoords;
+            mapEl.innerHTML = `<iframe title="Peta Lokasi Presensi" src="${embedUrl}" style="border:0;width:100%;height:240px;" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`;
+          }
+        }
+        if (extLink) {
+          extLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(centerLat + ',' + centerLng)}`;
+          extLink.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (extLink) extLink.classList.add('hidden');
+      if (mapEl && mapEl.dataset.embedCoord) {
+        delete mapEl.dataset.embedCoord;
+        mapEl.innerHTML = '';
+      }
+
+      if (placeholder) placeholder.classList.add('hidden');
+      const { Map, Circle } = gmp.mapsLib;
+      const { AdvancedMarkerElement, PinElement } = gmp.markerLib;
+      const { LatLngBounds } = gmp.coreLib;
+      const center = { lat: Number(centerLat), lng: Number(centerLng) };
+
+      if (!studentMap) {
+        studentMap = new Map(mapEl, {
+          center,
+          zoom: 15,
+          mapId: 'DEMO_MAP_ID',
+          renderingType: 'VECTOR',
+          mapTypeControl: false,
+          streetViewControl: false,
+          internalUsageAttributionIds: [window.locationService.getAttributionId()]
+        });
+      }
+
+      const bounds = new LatLngBounds();
+
+      if (studentSchoolLoc && studentSchoolLoc.lat != null && studentSchoolLoc.lng != null) {
+        const sPos = { lat: Number(studentSchoolLoc.lat), lng: Number(studentSchoolLoc.lng) };
+        bounds.extend(sPos);
+        if (!studentSchoolMarker) {
+          studentSchoolMarker = new AdvancedMarkerElement({
+            map: studentMap,
+            position: sPos,
+            content: window.locationService.createPinNode(PinElement, { background: '#dc2626', borderColor: '#ffffff', glyphColor: '#ffffff', scale: 1.1 }),
+            title: studentSchoolLoc.nama || 'SMAN 9 JENEPONTO'
+          });
+        } else {
+          studentSchoolMarker.position = sPos;
+        }
+        if (!studentSchoolCircle) {
+          studentSchoolCircle = new Circle({
+            map: studentMap,
+            center: sPos,
+            radius: Number(studentSchoolLoc.radius_meter) || 150,
+            strokeColor: '#10b981',
+            strokeWeight: 2,
+            fillColor: '#10b981',
+            fillOpacity: 0.16
+          });
+        } else {
+          studentSchoolCircle.setCenter(sPos);
+          studentSchoolCircle.setRadius(Number(studentSchoolLoc.radius_meter) || 150);
+        }
+      }
+
+      if (locRes && locRes.lokasi_lat != null && locRes.lokasi_lng != null) {
+        const uPos = { lat: Number(locRes.lokasi_lat), lng: Number(locRes.lokasi_lng) };
+        bounds.extend(uPos);
+        if (!studentUserMarker) {
+          studentUserMarker = new AdvancedMarkerElement({
+            map: studentMap,
+            position: uPos,
+            content: window.locationService.createPinNode(PinElement, { background: '#0284c7', borderColor: '#ffffff', glyphColor: '#ffffff', scale: 1.05 }),
+            title: 'Lokasi Saya Saat Ini'
+          });
+        } else {
+          studentUserMarker.position = uPos;
+        }
+      }
+
+      if (studentSchoolLoc?.lat != null && locRes?.lokasi_lat != null) {
+        studentMap.fitBounds(bounds, { top: 40, right: 40, bottom: 40, left: 40 });
+      } else {
+        studentMap.setCenter(center);
+        studentMap.setZoom(16);
+      }
+    }
+
+    setInterval(checkDaringSessionStatus, 5000);
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'active_class_mode') {
+        checkDaringSessionStatus();
+      }
+    });
+  </script>
+</body>
+</html>
